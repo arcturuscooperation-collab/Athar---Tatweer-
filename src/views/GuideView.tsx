@@ -9,16 +9,20 @@ import {
   ChevronRight,
   Loader2,
   Mic,
+  MicOff,
   Send,
   Sparkles,
+  Square,
   Tent,
   TrainFront,
   Users,
   Utensils,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TOWN_COORDS, UAE_TOWNS } from '../data/dataset';
 import { IMAGES } from '../data/images';
+import { useVoiceInput } from '../hooks/useVoiceInput';
 import { getCopy } from '../i18n/translations';
 import {
   queryGroundedGuideData,
@@ -297,6 +301,83 @@ export const GuideView: React.FC = () => {
     setIsQuerying(false);
   };
 
+  const voice = useVoiceInput({
+    lang,
+    onTranscript: (text) => setInput(text),
+    onFinalTranscript: (text) => {
+      if (text.trim()) {
+        void sendMessage(text.trim());
+      }
+    },
+  });
+
+  const renderVoiceboxBanner = () => {
+    if (!voice.isListening && !voice.error) return null;
+    return (
+      <div className="mb-2 athar-fade-up">
+        {voice.isListening && (
+          <div
+            id="guide-voicebox-active"
+            className="glass-card-highlight rounded-[20px] px-3.5 py-2.5 flex items-center gap-3"
+          >
+            <div className="flex items-end gap-0.5 h-6 shrink-0" aria-hidden="true">
+              {voice.levels.map((lvl, idx) => (
+                <span
+                  key={idx}
+                  className="w-1 rounded-full bg-gradient-to-t from-[#B87D1D] to-[#E6B148] transition-all duration-75"
+                  style={{ height: `${Math.round(lvl * 22)}px` }}
+                />
+              ))}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-[11px] font-bold text-[#6E4D14] flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#C9512C] animate-pulse" />
+                <span>
+                  {lang === 'ar'
+                    ? 'الاستماع عبر الميكروفون (العربية / الإنجليزية)...'
+                    : 'Voicebox Listening (Mic Active)...'}
+                </span>
+              </div>
+              <p className="text-[12px] text-[#352B1D] font-medium truncate mt-0.5">
+                {voice.interimTranscript ||
+                  (lang === 'ar'
+                    ? `تحدث الآن: مثلاً «خطّط لي يوماً في ${townLabel}»`
+                    : `Speak now: e.g. "Plan a relaxed day in ${town}"`)}
+              </p>
+            </div>
+            <button
+              id="guide-voicebox-stop"
+              type="button"
+              onClick={voice.stopListening}
+              className="sos-pill w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+              aria-label="Stop listening"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" />
+            </button>
+          </div>
+        )}
+
+        {voice.error && !voice.isListening && (
+          <div
+            id="guide-voicebox-error"
+            className="glass-tile rounded-[16px] px-3 py-2 flex items-center gap-2 text-[11.5px] text-[#6E4418] border border-[#E2BA76]/70"
+          >
+            <MicOff className="w-3.5 h-3.5 text-[#B4631E] shrink-0" />
+            <span className="flex-1 leading-snug">{voice.error}</span>
+            <button
+              type="button"
+              onClick={voice.clearError}
+              className="p-0.5 text-[#7A6343] hover:text-[#352B1D]"
+              aria-label="Dismiss voice message"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   useEffect(() => {
     if (guideSeedPrompt) {
       void sendMessage(guideSeedPrompt);
@@ -335,7 +416,7 @@ export const GuideView: React.FC = () => {
         <AtharBrandHeader subtitleMode="tagline" />
 
         <div className="relative flex-1 flex flex-col justify-between">
-          <div className="relative px-4 pt-2 pb-4 text-center">
+          <div className="relative px-4 pt-2 pb-4 text-center athar-fade-up">
             <Sparkles className="w-7 h-7 text-[#C49033] mx-auto mb-1 stroke-[1.5]" />
             <h1 className="text-[30px] font-extrabold text-[#312615] tracking-tight leading-tight">
               {copy.guide.howCanIHelp}
@@ -367,7 +448,7 @@ export const GuideView: React.FC = () => {
                     key={prompt}
                     type="button"
                     onClick={() => void sendMessage(prompt)}
-                    className="w-full glass-panel rounded-[22px] px-3.5 py-3 flex items-center gap-3 text-start transition hover:bg-white/80 active:scale-[0.99]"
+                    className="w-full glass-panel athar-card-lift rounded-[22px] px-3.5 py-3 flex items-center gap-3 text-start hover:bg-white/80"
                   >
                     <span className="w-10 h-10 rounded-[14px] bg-[#F7E5B8]/85 border border-white/80 flex items-center justify-center text-[#5A451C] shrink-0">
                       <Icon className="w-5 h-5 stroke-[1.75]" />
@@ -389,6 +470,7 @@ export const GuideView: React.FC = () => {
             }}
             className="px-4 pt-4"
           >
+            {renderVoiceboxBanner()}
             <div className="glass-panel rounded-full p-1.5 ps-4 flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#C28D2E] shrink-0" />
               <input
@@ -396,16 +478,32 @@ export const GuideView: React.FC = () => {
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder={copy.guide.inputPlaceholder}
+                placeholder={
+                  voice.isListening
+                    ? lang === 'ar'
+                      ? 'جارٍ الاستماع...'
+                      : 'Listening to your voice...'
+                    : copy.guide.inputPlaceholder
+                }
                 className="flex-1 bg-transparent text-[13.5px] text-[#352B1D] placeholder:text-[#7E6E55] focus:outline-none"
               />
               <button
+                id="guide-home-mic-btn"
                 type="button"
-                onClick={() => void sendMessage(copy.guide.prompts[0])}
-                className="glass-tile w-9 h-9 rounded-full flex items-center justify-center text-[#6A5A42]"
-                aria-label="Voice prompt"
+                onClick={() => void voice.toggleListening()}
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
+                  voice.isListening
+                    ? 'gold-pill voice-listening-ring text-[#352A18]'
+                    : 'glass-tile text-[#6A5A42] hover:text-[#352B1D]'
+                }`}
+                aria-label={voice.isListening ? 'Stop microphone' : 'Start microphone voicebox'}
+                aria-pressed={voice.isListening}
               >
-                <Mic className="w-4 h-4" />
+                {voice.isListening ? (
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                ) : (
+                  <Mic className="w-4 h-4" />
+                )}
               </button>
               <button
                 id="guide-home-send"
@@ -620,30 +718,56 @@ export const GuideView: React.FC = () => {
           </button>
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void sendMessage(input);
-          }}
-          className="glass-panel rounded-full p-1.5 ps-3.5 flex items-center gap-2"
-        >
-          <Mic className="w-4 h-4 text-[#7D6C52] shrink-0" />
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={copy.guide.inputPlaceholder}
-            className="flex-1 bg-transparent text-[13px] text-[#352B1D] placeholder:text-[#7F6E56] focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={isQuerying}
-            className="gold-pill w-9 h-9 rounded-full flex items-center justify-center disabled:opacity-60"
-            aria-label="Send"
+        <div>
+          {renderVoiceboxBanner()}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendMessage(input);
+            }}
+            className="glass-panel rounded-full p-1.5 ps-2 flex items-center gap-2"
           >
-            <Send className={`w-4 h-4 ${isRtl ? 'rotate-180' : ''}`} />
-          </button>
-        </form>
+            <button
+              id="guide-chat-mic-btn"
+              type="button"
+              onClick={() => void voice.toggleListening()}
+              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition ${
+                voice.isListening
+                  ? 'gold-pill voice-listening-ring text-[#352A18]'
+                  : 'glass-tile text-[#7D6C52] hover:text-[#352B1D]'
+              }`}
+              aria-label={voice.isListening ? 'Stop microphone' : 'Start microphone voicebox'}
+              aria-pressed={voice.isListening}
+            >
+              {voice.isListening ? (
+                <Square className="w-3 h-3 fill-current" />
+              ) : (
+                <Mic className="w-4 h-4" />
+              )}
+            </button>
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={
+                voice.isListening
+                  ? lang === 'ar'
+                    ? 'جارٍ الاستماع...'
+                    : 'Listening to your voice...'
+                  : copy.guide.inputPlaceholder
+              }
+              className="flex-1 bg-transparent text-[13px] text-[#352B1D] placeholder:text-[#7F6E56] focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={isQuerying}
+              className="gold-pill w-9 h-9 rounded-full flex items-center justify-center disabled:opacity-60"
+              aria-label="Send"
+            >
+              <Send className={`w-4 h-4 ${isRtl ? 'rotate-180' : ''}`} />
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );

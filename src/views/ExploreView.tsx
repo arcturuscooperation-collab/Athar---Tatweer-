@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Accessibility,
+  Activity,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
@@ -25,17 +26,21 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Square,
   Star,
   Sun,
+  Sunrise,
   Sunset,
   Utensils,
   Wind,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { googleMapsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
 import { IMAGES } from '../data/images';
+import { useVoiceInput } from '../hooks/useVoiceInput';
 import { getCopy } from '../i18n/translations';
-import { computeSafeExitCountdown } from '../services/weatherService';
+import { computeSafeExitCountdown, formatUaeGstTime } from '../services/weatherService';
 import { AtharBrandHeader } from '../components/AtharBrandHeader';
 import { CrowdPill, PodPill, ProvenancePill, VehicleTierPill } from '../components/Badges';
 import { ExploreMap } from '../components/ExploreMap';
@@ -72,7 +77,18 @@ export const ExploreView: React.FC = () => {
   const [expandedStory, setExpandedStory] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Tick every second for the live Pre-Sunset Safe-Exit Countdown Timer
+  const exploreVoice = useVoiceInput({
+    lang,
+    onTranscript: (text) => setSearchQuery(text),
+    onFinalTranscript: (text) => {
+      if (text.trim()) {
+        setSearchQuery(text.trim());
+        askAthar(text.trim());
+      }
+    },
+  });
+
+  // Tick every second for the live Pre-Sunset Safe-Exit Countdown Timer & UAE GST clock
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
@@ -82,6 +98,8 @@ export const ExploreView: React.FC = () => {
     () => computeSafeExitCountdown(weather.sunsetIso, weather.nextSunsetIso, nowMs),
     [weather.sunsetIso, weather.nextSunsetIso, nowMs]
   );
+
+  const uaeLocalTime = useMemo(() => formatUaeGstTime(nowMs, lang), [nowMs, lang]);
 
   const townLabel = lang === 'ar' ? origin.label_ar : origin.label_en;
   const heroImage =
@@ -233,8 +251,8 @@ export const ExploreView: React.FC = () => {
       <AtharBrandHeader subtitleMode="tagline" />
 
       <div className="px-4 space-y-3.5">
-        {/* Search Input Bar matching Pages 4 & 5 */}
-        <form onSubmit={handleSearchSubmit} className="relative">
+        {/* Search Input Bar matching Pages 4 & 5 with live Microphone Voicebox */}
+        <form onSubmit={handleSearchSubmit} className="relative space-y-2">
           <div className="glass-tile rounded-full px-3.5 py-2.5 flex items-center gap-2.5">
             <Search className="w-4 h-4 text-[#7B694D] shrink-0" />
             <input
@@ -242,18 +260,73 @@ export const ExploreView: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={copy.explore.searchPlaceholder}
+              placeholder={
+                exploreVoice.isListening
+                  ? lang === 'ar'
+                    ? 'جارٍ الاستماع عبر الميكروفون...'
+                    : 'Listening via microphone...'
+                  : copy.explore.searchPlaceholder
+              }
               className="w-full bg-transparent text-[13px] text-[#352B1D] placeholder:text-[#86765C] focus:outline-none"
             />
             <button
+              id="explore-voice-btn"
               type="button"
-              onClick={() => askAthar(lang === 'ar' ? `خطّط لي يوماً في ${townLabel}` : `Plan a relaxed day in ${town}`)}
-              className="text-[#7B694D] hover:text-[#352B1D] p-0.5"
-              aria-label="Ask Athar voice guide"
+              onClick={() => void exploreVoice.toggleListening()}
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition shrink-0 ${
+                exploreVoice.isListening
+                  ? 'gold-pill voice-listening-ring text-[#352A18]'
+                  : 'text-[#7B694D] hover:text-[#352B1D]'
+              }`}
+              aria-label={exploreVoice.isListening ? 'Stop voice search' : 'Start microphone voice search'}
+              aria-pressed={exploreVoice.isListening}
             >
-              <Mic className="w-4 h-4" />
+              {exploreVoice.isListening ? (
+                <Square className="w-3 h-3 fill-current" />
+              ) : (
+                <Mic className="w-4 h-4" />
+              )}
             </button>
           </div>
+
+          {exploreVoice.isListening && (
+            <div className="glass-card-highlight rounded-[18px] px-3 py-2 flex items-center gap-2.5 athar-fade-up">
+              <div className="flex items-end gap-0.5 h-5 shrink-0">
+                {exploreVoice.levels.map((lvl, idx) => (
+                  <span
+                    key={idx}
+                    className="w-1 rounded-full bg-gradient-to-t from-[#B87D1D] to-[#E6B148] transition-all duration-75"
+                    style={{ height: `${Math.round(lvl * 18)}px` }}
+                  />
+                ))}
+              </div>
+              <span className="flex-1 text-[11.5px] font-semibold text-[#3B2E1A] truncate">
+                {exploreVoice.interimTranscript ||
+                  (lang === 'ar' ? `تحدث للبحث في ${townLabel}...` : `Speak to search ${town}...`)}
+              </span>
+              <button
+                type="button"
+                onClick={exploreVoice.stopListening}
+                className="text-[10.5px] font-bold text-[#9C3A1D]"
+              >
+                {lang === 'ar' ? 'إيقاف' : 'Stop'}
+              </button>
+            </div>
+          )}
+
+          {exploreVoice.error && !exploreVoice.isListening && (
+            <div className="glass-tile rounded-[14px] px-3 py-1.5 flex items-center gap-2 text-[11px] text-[#6E4418]">
+              <span className="flex-1">{exploreVoice.error}</span>
+              <button
+                type="button"
+                onClick={exploreVoice.clearError}
+                className="p-0.5"
+                aria-label="Dismiss"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
         </form>
 
         {/* 2-Row Frosted Glass Category Grid (Page 8 style — zero right-edge cutoff!) */}
@@ -319,7 +392,7 @@ export const ExploreView: React.FC = () => {
         {/* SUB-VIEW 1: OVERVIEW (Page 4 Weather + Page 7 Map + Page 5 List) */}
         {/* ================================================================ */}
         {exploreView === 'overview' && (
-          <div className="space-y-4">
+          <div className="space-y-4 athar-fade-up">
             {/* Hero Town Scenic Banner + Frosted Live Open-Meteo Weather Panel (Page 4) */}
             <section className="relative rounded-[28px] overflow-hidden shadow-glass border border-white/75">
               {/* Scenic header photo */}
@@ -329,36 +402,45 @@ export const ExploreView: React.FC = () => {
                   alt={townLabel}
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-[#F4EAD8]" />
+                <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-transparent to-[#F4EAD8]" />
 
-                {/* Subtle Live Sync Status Pill (top-start) */}
-                <div className="absolute top-3 start-3 glass-tile rounded-full px-2.5 py-1 text-[10px] font-bold text-[#3B301D] inline-flex items-center gap-1.5">
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      isLoadingOsm
-                        ? 'bg-[#D69628] animate-pulse'
-                        : dataSource === 'supabase'
-                          ? 'bg-[#4E8A35]'
-                          : 'bg-[#D69628]'
-                    }`}
-                  />
-                  <span>
-                    {isLoadingOsm
-                      ? lang === 'ar'
-                        ? 'جارٍ جلب خريطة OSM...'
-                        : 'Syncing Live OSM...'
-                      : osmLoadedCount > 0
+                {/* Subtle Live Sync Status + UAE GST Clock Pill (top-start) */}
+                <div className="absolute top-3 start-3 flex flex-wrap items-center gap-1.5">
+                  <div className="glass-tile rounded-full px-2.5 py-1 text-[10px] font-bold text-[#3B301D] inline-flex items-center gap-1.5">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isLoadingOsm
+                          ? 'bg-[#D69628] animate-pulse'
+                          : dataSource === 'supabase'
+                            ? 'bg-[#4E8A35]'
+                            : 'bg-[#D69628]'
+                      }`}
+                    />
+                    <span>
+                      {isLoadingOsm
                         ? lang === 'ar'
-                          ? `مباشر · Supabase + OSM`
-                          : `Live · Supabase + OSM`
-                        : dataSource === 'supabase'
+                          ? 'جارٍ مزامنة البيانات...'
+                          : 'Syncing UAE Live...'
+                        : osmLoadedCount > 0
                           ? lang === 'ar'
-                            ? 'بيانات حية · Supabase'
-                            : 'Live · Supabase'
-                          : lang === 'ar'
-                            ? 'محفوظ محلياً'
-                            : 'Offline Cached'}
-                  </span>
+                            ? 'مباشر · الإمارات'
+                            : 'Live · UAE Telemetry'
+                          : dataSource === 'supabase'
+                            ? lang === 'ar'
+                              ? 'مباشر · Supabase'
+                              : 'Live · Supabase'
+                            : lang === 'ar'
+                              ? 'محفوظ محلياً'
+                              : 'Offline Cached'}
+                    </span>
+                  </div>
+                  <div
+                    id="uae-gst-clock"
+                    className="glass-tile rounded-full px-2.5 py-1 text-[10px] font-bold text-[#3B301D] inline-flex items-center gap-1 tabular-nums"
+                  >
+                    <Clock className="w-3 h-3 text-[#9B6E22]" />
+                    <span>{uaeLocalTime} GST</span>
+                  </div>
                 </div>
 
                 {/* Town pin callout matching Page 4 */}
@@ -377,7 +459,7 @@ export const ExploreView: React.FC = () => {
 
                 <div className="flex items-start justify-between">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <h1 className="text-[20px] font-bold text-[#322717]">
                         {copy.explore.todayIn} {townLabel}
                       </h1>
@@ -396,9 +478,9 @@ export const ExploreView: React.FC = () => {
                     </p>
                   </div>
 
-                  {/* Glowing Sun Orb matching Page 4 */}
+                  {/* Glowing Sun Orb matching Page 4 with subtle breathing desert warmth */}
                   <div className="relative w-16 h-16 mt-1 flex items-center justify-center">
-                    <div className="absolute inset-0 rounded-full bg-[#F5C656]/45 blur-xl" />
+                    <div className="absolute inset-0 rounded-full bg-[#F5C656]/55 blur-xl sun-aura-pulse" />
                     <div className="relative w-14 h-14 rounded-full bg-gradient-to-br from-[#FFF2B8] via-[#F7CA5E] to-[#E29A2B] shadow-[0_8px_22px_rgba(226,154,43,0.48)]" />
                   </div>
                 </div>
@@ -416,8 +498,48 @@ export const ExploreView: React.FC = () => {
                   </div>
                 )}
 
+                {/* Live UAE Air Quality, Desert Dust & Sunrise/Sunset Strip */}
+                <div
+                  id="uae-air-quality-strip"
+                  className="mt-3 grid grid-cols-2 gap-2"
+                >
+                  <div className="glass-tile rounded-[16px] px-3 py-2 flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-[#4B7528] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-[#72634C] truncate">
+                        {lang === 'ar' ? 'جودة الهواء والغبار' : 'UAE Air & Desert Dust'}
+                      </div>
+                      <div className="text-xs font-bold text-[#322717] truncate">
+                        AQI {weather.usAqi} ({lang === 'ar' ? weather.aqiLabel_ar : weather.aqiLabel_en})
+                      </div>
+                      <div className="text-[9.5px] text-[#6B5B44] truncate">
+                        {lang === 'ar'
+                          ? `غبار ${weather.dustUgm3} مكغ/م³ · PM10: ${weather.pm10}`
+                          : `Dust ${weather.dustUgm3} μg/m³ · PM10 ${weather.pm10}`}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="glass-tile rounded-[16px] px-3 py-2 flex items-center gap-2">
+                    <Sunrise className="w-4 h-4 text-[#C48224] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-[#72634C] truncate">
+                        {lang === 'ar' ? 'الشروق والغروب' : 'Sunrise & Sunset'}
+                      </div>
+                      <div className="text-xs font-bold text-[#322717] truncate tabular-nums">
+                        {weather.sunriseTime} · {safeExit.sunsetLabel}
+                      </div>
+                      <div className="text-[9.5px] text-[#6B5B44] truncate">
+                        {lang === 'ar'
+                          ? `هبّات الرياح ${weather.windGustsKmh} كم/س`
+                          : `Gusts ${weather.windGustsKmh} km/h`}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
                 {/* 2x3 Weather Metric Glass Tiles (Page 4) */}
-                <div className="grid grid-cols-2 gap-2 mt-3.5">
+                <div className="grid grid-cols-2 gap-2 mt-2">
                   <div className="glass-tile rounded-[16px] px-3 py-2 flex items-center gap-2.5">
                     <Cloud className="w-4 h-4 text-[#6C5E44]" />
                     <div>
@@ -946,17 +1068,25 @@ export const ExploreView: React.FC = () => {
                     <div
                       key={spot.slug}
                       onClick={() => setSelectedPoi(spot)}
-                      className="glass-tile rounded-[20px] overflow-hidden cursor-pointer transition active:scale-[0.98]"
+                      className="glass-tile athar-card-lift rounded-[20px] overflow-hidden cursor-pointer"
                     >
                       <div className="relative h-28">
                         <img
                           src={spot.image_url}
                           alt={lang === 'ar' ? spot.name_ar : spot.name_en}
+                          onError={(e) => {
+                            e.currentTarget.src = spot.category === 'Cafe' ? IMAGES.qahwa : IMAGES.courtyard;
+                          }}
                           className="w-full h-full object-cover"
                         />
                         <span className="absolute top-2 start-2 rounded-full bg-[#687939]/92 text-white text-[9.5px] font-bold px-2 py-0.5">
                           {copy.explore.openNow}
                         </span>
+                        {spot.menu && spot.menu.length > 0 && (
+                          <span className="absolute bottom-2 start-2 rounded-full bg-black/55 backdrop-blur-sm text-[#FFF5DC] text-[9px] font-bold px-2 py-0.5">
+                            {lang === 'ar' ? `قائمة (${spot.menu.length})` : `Menu · ${spot.menu.length}`}
+                          </span>
+                        )}
                         <button
                           type="button"
                           onClick={(e) => {

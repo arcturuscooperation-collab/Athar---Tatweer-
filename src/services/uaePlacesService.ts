@@ -1,6 +1,7 @@
 import { haversineKm, TOWN_COORDS } from '../data/dataset';
 import { IMAGES } from '../data/images';
 import { EMIRATE_FALLBACKS } from '../data/uaeEmirateFallbacks';
+import { fetchGooglePlacesRestaurants } from './googlePlacesService';
 import type {
   DesertUtility,
   PlaceMetadata,
@@ -753,6 +754,16 @@ export async function fetchLiveUaeTownPlaces(
     }
   }
 
+  // Optional official Google Places API (New) live restaurant enrichment (activates when VITE_GOOGLE_PLACES_API_KEY is set)
+  const googleRestaurants = await fetchGooglePlacesRestaurants(town);
+  googleRestaurants.forEach((gp) => {
+    const key = normalizeName(gp.name_en);
+    if (!existingPoiNames.has(key)) {
+      existingPoiNames.add(key);
+      osmPois.unshift(gp);
+    }
+  });
+
   // Ensure every UAE town/emirate always has rich landmarks, multiple restaurants/cafes, souqs, stays & utilities
   const fallback = EMIRATE_FALLBACKS[town];
   if (fallback) {
@@ -797,7 +808,7 @@ export async function fetchLiveUaeTownPlaces(
     storeItems: osmStoreItems,
     utilities: osmUtilities,
     stays: osmStays,
-    osmElementCount: elements.length,
+    osmElementCount: elements.length + googleRestaurants.length,
     fetchedAt: cachedAt,
   };
 }

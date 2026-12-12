@@ -4,11 +4,13 @@ import {
   Check,
   Copy,
   Crosshair,
+  ExternalLink,
   Flame,
   Fuel,
   HardHat,
   HeartPulse,
   Landmark,
+  Loader2,
   MapPin,
   MessageCircle,
   Navigation,
@@ -23,10 +25,16 @@ import { useApp } from '../context/AppContext';
 import { googleMapsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
 import { IMAGES } from '../data/images';
 import { getCopy } from '../i18n/translations';
+import {
+  dispatchWhatsAppMessage,
+  isWhatsAppCloudApiLive,
+  type WhatsAppDispatchResult,
+} from '../services/whatsappApiService';
 import { AtharBrandHeader } from '../components/AtharBrandHeader';
 import type { DesertUtility } from '../types/athar';
 
 const SOS_OFFLINE_SNAPSHOT_KEY = 'athar_offline_sos_snapshot_v1';
+const SOS_CONTACT_KEY = 'athar_sos_whatsapp_contact_v1';
 
 interface Coords {
   lat: number;
@@ -241,8 +249,25 @@ export const SosView: React.FC = () => {
   const [sendingMode, setSendingMode] = useState(false);
   const [countdown, setCountdown] = useState(28);
   const [copied, setCopied] = useState(false);
+  const [emergencyContact, setEmergencyContact] = useState<string>(() => {
+    try {
+      return localStorage.getItem(SOS_CONTACT_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [sosWaSending, setSosWaSending] = useState(false);
+  const [sosWaResult, setSosWaResult] = useState<WhatsAppDispatchResult | null>(null);
   const rafRef = useRef<number | null>(null);
   const holdStartRef = useRef<number>(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SOS_CONTACT_KEY, emergencyContact);
+    } catch {
+      // ignore
+    }
+  }, [emergencyContact]);
 
   const startHold = () => {
     setHolding(true);
@@ -295,7 +320,22 @@ export const SosView: React.FC = () => {
           nearestAdnoc ? `${nearestAdnoc.distKm.toFixed(1)} km` : ''
         })\nGoogle Maps pin: ${googleMapsUrl(coords.lat, coords.lng)}`;
 
-  const whatsappSosHref = `https://wa.me/?text=${encodeURIComponent(whatsappSosText)}`;
+  const cleanEmergencyDigits = emergencyContact.replace(/[^0-9]/g, '');
+  const whatsappSosHref = cleanEmergencyDigits
+    ? `https://wa.me/${cleanEmergencyDigits}?text=${encodeURIComponent(whatsappSosText)}`
+    : `https://wa.me/?text=${encodeURIComponent(whatsappSosText)}`;
+
+  const handleDispatchSosWhatsApp = async () => {
+    setSosWaSending(true);
+    const res = await dispatchWhatsAppMessage({
+      recipientPhone: emergencyContact,
+      bodyText: whatsappSosText,
+      context: 'sos_pin',
+      recipientLabel: 'Emergency Contact',
+    });
+    setSosWaSending(false);
+    setSosWaResult(res);
+  };
 
   const handleCopyCoords = async () => {
     try {
@@ -666,17 +706,69 @@ export const SosView: React.FC = () => {
             </div>
           )}
 
-          {/* 1-tap WhatsApp SOS Pin CTA (works offline to queue WhatsApp emergency pin!) */}
-          <a
-            id="sos-whatsapp-pin"
-            href={whatsappSosHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="whatsapp-olive-pill w-full rounded-full py-2.5 px-4 text-xs font-bold flex items-center justify-center gap-2"
-          >
-            <MessageCircle className="w-4 h-4" />
-            <span>{copy.sos.whatsappSos}</span>
-          </a>
+          {/* Emergency Contact WhatsApp Input + 1-tap WhatsApp Cloud API / Offline SOS Pin */}
+          <div className="space-y-2 pt-0.5">
+            <input
+              id="sos-emergency-phone"
+              type="tel"
+              value={emergencyContact}
+              onChange={(e) => {
+                setEmergencyContact(e.target.value);
+                setSosWaResult(null);
+              }}
+              dir="ltr"
+              placeholder={
+                lang === 'ar'
+                  ? 'رقم واتساب لجهة الطوارئ (+97150xxxxxxx اختياري)'
+                  : 'Emergency WhatsApp number (+97150xxxxxxx optional)'
+              }
+              className="w-full glass-tile rounded-full px-3.5 py-2 text-xs text-[#352B1D] placeholder:text-[#86765C] focus:outline-none"
+            />
+
+            <button
+              id="sos-whatsapp-pin"
+              type="button"
+              disabled={sosWaSending}
+              onClick={() => void handleDispatchSosWhatsApp()}
+              className="whatsapp-olive-pill w-full rounded-full py-2.5 px-4 text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-70"
+            >
+              {sosWaSending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <MessageCircle className="w-4 h-4" />
+              )}
+              <span>
+                {isWhatsAppCloudApiLive() && cleanEmergencyDigits
+                  ? lang === 'ar'
+                    ? 'إرسال موقع SOS عبر WhatsApp API'
+                    : 'Send SOS Pin via WhatsApp Cloud API'
+                  : copy.sos.whatsappSos}
+              </span>
+            </button>
+
+            {sosWaResult && (
+              <div
+                id="sos-whatsapp-result"
+                className="rounded-[16px] glass-tile p-2.5 text-[11px] space-y-1.5 athar-fade-up"
+              >
+                <div className="font-semibold text-[#3C5022]">
+                  {lang === 'ar' ? sosWaResult.statusNote_ar : sosWaResult.statusNote_en}
+                </div>
+                {!sosWaResult.ok && (
+                  <a
+                    href={sosWaResult.fallbackUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="gold-pill w-full rounded-full py-1.5 px-3 text-[11px] font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>{lang === 'ar' ? 'افتح رسالة SOS في واتساب' : 'Open SOS Pin in WhatsApp'}</span>
+                    <ExternalLink className="w-3 h-3 opacity-70" />
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
         </section>
 
         {/* 999 / 998 / 997 One-Tap UAE Emergency Numbers (Page 10) */}

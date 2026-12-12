@@ -41,11 +41,20 @@ export interface PlaceMetadata {
   lng: number | null;
 }
 
+export interface RestaurantMenuItem {
+  name_en: string;
+  name_ar: string;
+  desc_en?: string;
+  desc_ar?: string;
+  price_aed: number;
+  category?: string;
+}
+
 export interface Poi {
   id?: string;
   osm_id?: string | null;
   slug: string;
-  data_source?: 'supabase' | 'osm';
+  data_source?: 'supabase' | 'osm' | 'google_places';
   name_en: string;
   name_ar: string;
   town: Town;
@@ -56,6 +65,10 @@ export interface Poi {
   short_description_ar: string;
   description_en: string;
   description_ar: string;
+  address_en?: string | null;
+  address_ar?: string | null;
+  google_maps_url?: string | null;
+  menu?: RestaurantMenuItem[];
   provenance_badge: ProvenanceBadge;
   provenance_note_en: string | null;
   provenance_note_ar: string | null;

@@ -3,6 +3,9 @@ import {
   ArrowLeft,
   Bookmark,
   Check,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
   MessageCircle,
   Palmtree,
   Phone,
@@ -15,6 +18,12 @@ import {
 import { useApp } from '../context/AppContext';
 import { whatsappUrl } from '../data/dataset';
 import { getCopy } from '../i18n/translations';
+import {
+  dispatchWhatsAppMessage,
+  getWhatsAppApiMode,
+  isWhatsAppCloudApiLive,
+  type WhatsAppDispatchResult,
+} from '../services/whatsappApiService';
 import { AtharBrandHeader, AtharDuneMark } from '../components/AtharBrandHeader';
 import { CrowdPill, ProvenancePill } from '../components/Badges';
 import type { SouqStore } from '../types/athar';
@@ -62,6 +71,9 @@ export const SouqView: React.FC = () => {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [selectedItemSlugs, setSelectedItemSlugs] = useState<string[]>([]);
+  const [orderNote, setOrderNote] = useState('');
+  const [waSending, setWaSending] = useState(false);
+  const [waResult, setWaResult] = useState<WhatsAppDispatchResult | null>(null);
 
   const stores = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -81,7 +93,7 @@ export const SouqView: React.FC = () => {
   }, [allStores, town, category, query]);
 
   // =========================================================================
-  // STORE DETAIL SCREEN (Page 15 — Menu + Chat on WhatsApp to order)
+  // STORE DETAIL SCREEN (Page 15 — Menu + WhatsApp Cloud API Order Dispatch)
   // =========================================================================
   if (selectedStore) {
     const storeItems = souqItems.filter((i) => i.store_slug === selectedStore.slug);
@@ -91,23 +103,43 @@ export const SouqView: React.FC = () => {
       setSelectedItemSlugs((prev) =>
         prev.includes(slug) ? prev.filter((x) => x !== slug) : [...prev, slug]
       );
+      setWaResult(null);
     };
 
     const chosenItems = storeItems.filter((i) => selectedItemSlugs.includes(i.slug));
     const totalAed = chosenItems.reduce((sum, i) => sum + i.price_aed, 0);
+
+    const noteLine = orderNote.trim()
+      ? lang === 'ar'
+        ? `\nملاحظة العميل: ${orderNote.trim()}`
+        : `\nCustomer note: ${orderNote.trim()}`
+      : '';
 
     const orderMessage =
       chosenItems.length > 0
         ? lang === 'ar'
           ? `مرحباً ${selectedStore.name_ar}، أود طلب التالي عبر تطبيق أثر:\n${chosenItems
               .map((i) => `• ${i.name_ar} (${i.price_aed} د.إ)`)
-              .join('\n')}\nالمجموع التقديري: ${totalAed} د.إ`
+              .join('\n')}\nالمجموع التقديري: ${totalAed} د.إ${noteLine}`
           : `Hello ${selectedStore.name_en}, I found you on Athar and would like to order:\n${chosenItems
               .map((i) => `• ${i.name_en} (AED ${i.price_aed})`)
-              .join('\n')}\nEstimated total: AED ${totalAed}`
-        : lang === 'ar'
-          ? selectedStore.whatsapp_prefill_ar
-          : selectedStore.whatsapp_prefill_en;
+              .join('\n')}\nEstimated total: AED ${totalAed}${noteLine}`
+        : `${lang === 'ar' ? selectedStore.whatsapp_prefill_ar : selectedStore.whatsapp_prefill_en}${noteLine}`;
+
+    const handleSendOrderViaApi = async () => {
+      setWaSending(true);
+      const res = await dispatchWhatsAppMessage({
+        recipientPhone: selectedStore.whatsapp_number,
+        bodyText: orderMessage,
+        context: 'souq_order',
+        recipientLabel: selectedStore.name_en,
+      });
+      setWaSending(false);
+      setWaResult(res);
+    };
+
+    const apiLive = isWhatsAppCloudApiLive();
+    const apiMode = getWhatsAppApiMode();
 
     return (
       <div className="pb-28">
@@ -263,21 +295,99 @@ export const SouqView: React.FC = () => {
             </div>
           </div>
 
-          {/* Olive-Sage WhatsApp Order CTA matching Page 15 */}
-          <div className="pt-1">
-            <a
+          {/* Meta WhatsApp Cloud API Order Dispatch Card + Direct WhatsApp Handoff (Page 15) */}
+          <div className="glass-panel rounded-[24px] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-[#3C5022] inline-flex items-center gap-1.5">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    apiLive ? 'bg-[#4E8A35]' : 'bg-[#C9922F]'
+                  }`}
+                />
+                <span>
+                  {apiMode === 'edge_function'
+                    ? lang === 'ar'
+                      ? 'WhatsApp Cloud API (خادم آمن)'
+                      : 'WhatsApp Cloud API · Edge Proxy'
+                    : apiMode === 'cloud_api_direct'
+                      ? lang === 'ar'
+                        ? 'Meta WhatsApp Cloud API مباشر'
+                        : 'Meta WhatsApp Cloud API Direct'
+                      : lang === 'ar'
+                        ? 'WhatsApp Cloud API · ربط مباشر جاهز'
+                        : 'WhatsApp Cloud API · Direct Handoff'}
+                </span>
+              </span>
+              <span className="text-[10px] font-semibold text-[#6E5F48]" dir="ltr">
+                {selectedStore.whatsapp_number}
+              </span>
+            </div>
+
+            <input
+              id="souq-order-note"
+              type="text"
+              value={orderNote}
+              onChange={(e) => setOrderNote(e.target.value)}
+              placeholder={
+                lang === 'ar'
+                  ? 'أضف ملاحظة للبائع أو وقت الاستلام (اختياري)...'
+                  : 'Add pickup time or note for the merchant (optional)...'
+              }
+              className="w-full glass-tile rounded-full px-3.5 py-2 text-xs text-[#352B1D] placeholder:text-[#86765C] focus:outline-none"
+            />
+
+            <button
               id="souq-whatsapp-order-btn"
-              href={whatsappUrl(selectedStore.whatsapp_number, orderMessage)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="whatsapp-olive-pill w-full rounded-full py-3.5 px-5 text-[15px] font-bold flex items-center justify-center gap-2.5 transition active:scale-[0.98]"
+              type="button"
+              disabled={waSending}
+              onClick={() => void handleSendOrderViaApi()}
+              className="whatsapp-olive-pill w-full rounded-full py-3.5 px-5 text-[14.5px] font-bold flex items-center justify-center gap-2.5 disabled:opacity-70"
             >
-              <MessageCircle className="w-5 h-5" />
+              {waSending ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <MessageCircle className="w-5 h-5" />
+              )}
               <span>
-                {copy.souq.chatWhatsappOrder}
+                {apiLive
+                  ? lang === 'ar'
+                    ? 'أرسل الطلب عبر WhatsApp API'
+                    : 'Send Order via WhatsApp API'
+                  : copy.souq.chatWhatsappOrder}
                 {chosenItems.length > 0 ? ` · AED ${totalAed}` : ''}
               </span>
-            </a>
+            </button>
+
+            {waResult && (
+              <div
+                id="souq-whatsapp-result"
+                className="rounded-[18px] glass-tile p-3 space-y-2 athar-fade-up"
+              >
+                <div className="flex items-start gap-2 text-[11.5px] font-semibold text-[#3C5022]">
+                  <CheckCircle2 className="w-4 h-4 text-[#4E8A35] shrink-0 mt-0.5" />
+                  <span className="leading-snug">
+                    {lang === 'ar' ? waResult.statusNote_ar : waResult.statusNote_en}
+                  </span>
+                </div>
+                {!waResult.ok && (
+                  <a
+                    id="souq-whatsapp-direct-link"
+                    href={waResult.fallbackUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="gold-pill w-full rounded-full py-2 px-4 text-xs font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>
+                      {lang === 'ar'
+                        ? 'افتح الطلب الجاهز في واتساب الآن'
+                        : 'Open Pre-Filled Order in WhatsApp'}
+                    </span>
+                    <ExternalLink className="w-3 h-3 opacity-70" />
+                  </a>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
