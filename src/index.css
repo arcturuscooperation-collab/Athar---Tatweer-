@@ -128,23 +128,30 @@
   transform: scale(0.98);
 }
 
-/* Signature SOS terracotta button & orb (Pages 10–11) */
+/* Signature SOS deep royal crimson button & orb (Pages 10–11) */
 .sos-orb {
-  background: radial-gradient(circle at 32% 28%, #eb9777 0%, #d46b46 52%, #b74a28 100%);
-  border: 2px solid rgba(255, 224, 210, 0.72);
+  background: radial-gradient(circle at 32% 26%, #CF3028 0%, #9E1913 52%, #6B0B08 100%);
+  border: 2px solid rgba(255, 206, 198, 0.65);
   box-shadow:
-    0 16px 38px -6px rgba(188, 76, 42, 0.55),
-    0 0 0 10px rgba(226, 126, 92, 0.22),
-    inset 0 2px 6px rgba(255, 236, 224, 0.55);
+    0 18px 40px -6px rgba(132, 16, 11, 0.64),
+    0 0 0 11px rgba(176, 28, 22, 0.24),
+    inset 0 2px 6px rgba(255, 218, 212, 0.45);
 }
 
 .sos-pill {
-  background: linear-gradient(135deg, #e07b58 0%, #c45431 100%);
-  border: 1px solid rgba(255, 220, 206, 0.65);
+  background: linear-gradient(135deg, #BD251E 0%, #8C130E 55%, #6E0C08 100%);
+  border: 1px solid rgba(255, 198, 190, 0.55);
   box-shadow:
-    0 8px 22px -6px rgba(186, 72, 38, 0.48),
-    inset 0 1px 0 rgba(255, 232, 222, 0.5);
+    0 8px 22px -6px rgba(132, 16, 11, 0.56),
+    inset 0 1px 0 rgba(255, 214, 206, 0.42);
   color: #ffffff;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 180ms ease;
+}
+.sos-pill:hover {
+  filter: brightness(1.06);
+}
+.sos-pill:active {
+  transform: scale(0.98);
 }
 
 /* Floating glass bottom bar */
@@ -242,4 +249,288 @@
 }
 .maplibregl-popup-tip {
   border-top-color: rgba(253, 249, 241, 0.94) !important;
+}
+
+/* ==========================================================================
+   RUSTIC NOBLE DARK MODE ("Desert Dusk" — Warm Espresso Umber & Antique Gold)
+   Maintains the exact warm sand-and-gold noble tone and gradient language.
+   ========================================================================== */
+html.dark {
+  color-scheme: dark;
+  --sand-bg: #1e160f;
+  --sand-ink: #f4e8d1;
+  --sand-muted: #c9b797;
+}
+
+html.dark body {
+  background-color: #16100a !important;
+  color: #f4e8d1 !important;
+}
+
+html.dark .athar-shell-bg {
+  background:
+    radial-gradient(circle at 14% 7%, rgba(232, 178, 78, 0.22) 0%, rgba(232, 178, 78, 0) 44%),
+    radial-gradient(circle at 88% 16%, rgba(196, 134, 46, 0.18) 0%, rgba(196, 134, 46, 0) 42%),
+    radial-gradient(circle at 18% 60%, rgba(128, 142, 78, 0.16) 0%, rgba(128, 142, 78, 0) 48%),
+    radial-gradient(circle at 84% 86%, rgba(188, 128, 44, 0.2) 0%, rgba(188, 128, 44, 0) 46%),
+    linear-gradient(180deg, #1d150e 0%, #281e14 48%, #18110b 100%) !important;
+}
+
+html.dark .glass-panel {
+  background: linear-gradient(160deg, rgba(56, 42, 27, 0.84) 0%, rgba(36, 26, 16, 0.78) 100%) !important;
+  border-color: rgba(238, 206, 146, 0.22) !important;
+  box-shadow:
+    0 14px 36px -12px rgba(0, 0, 0, 0.52),
+    0 2px 8px -2px rgba(214, 158, 56, 0.08),
+    inset 0 1px 0 rgba(255, 236, 194, 0.14) !important;
+}
+
+html.dark .glass-tile {
+  background: linear-gradient(155deg, rgba(68, 52, 34, 0.78) 0%, rgba(44, 33, 21, 0.72) 100%) !important;
+  border-color: rgba(238, 208, 152, 0.2) !important;
+  box-shadow:
+    0 6px 18px -6px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 238, 198, 0.12) !important;
+}
+
+html.dark .glass-card-highlight {
+  background: linear-gradient(145deg, rgba(94, 69, 34, 0.9) 0%, rgba(58, 42, 21, 0.86) 100%) !important;
+  border-color: rgba(236, 190, 96, 0.56) !important;
+  box-shadow:
+    0 12px 28px -8px rgba(0, 0, 0, 0.5),
+    0 0 0 3px rgba(226, 174, 72, 0.14),
+    inset 0 1px 0 rgba(255, 238, 192, 0.2) !important;
+}
+
+html.dark .bottom-nav-glass {
+  background: linear-gradient(180deg, rgba(48, 36, 22, 0.9) 0%, rgba(28, 21, 13, 0.94) 100%) !important;
+  border-color: rgba(238, 206, 146, 0.24) !important;
+  box-shadow:
+    0 16px 36px -10px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 236, 194, 0.14) !important;
+}
+
+html.dark .gold-pill {
+  background: linear-gradient(135deg, #ecc97b 0%, #d4a346 52%, #b58022 100%) !important;
+  border-color: rgba(255, 240, 200, 0.48) !important;
+  color: #24190a !important;
+  box-shadow:
+    0 8px 22px -4px rgba(0, 0, 0, 0.48),
+    0 0 16px -4px rgba(222, 166, 58, 0.36),
+    inset 0 1px 1px rgba(255, 248, 226, 0.65) !important;
+}
+
+html.dark .whatsapp-olive-pill {
+  background: linear-gradient(135deg, #7f8c4c 0%, #5f6c34 100%) !important;
+  border-color: rgba(224, 234, 186, 0.34) !important;
+}
+
+html.dark .sos-orb {
+  background: radial-gradient(circle at 32% 26%, #D6332A 0%, #9E1812 52%, #5E0806 100%) !important;
+  border-color: rgba(255, 196, 188, 0.5) !important;
+  box-shadow:
+    0 18px 42px -4px rgba(186, 24, 18, 0.62),
+    0 0 0 12px rgba(176, 26, 20, 0.28),
+    inset 0 2px 6px rgba(255, 208, 202, 0.35) !important;
+}
+
+/* Keep noble dark espresso ink inside bright gold pills & price badges in dark mode */
+html.dark .gold-pill *,
+html.dark [class*="bg-[#F5DBA0]"] *,
+html.dark [class*="bg-[#F4DCA1]"] *,
+html.dark [class*="bg-[#F7E5B8]"] *,
+html.dark [class*="from-[#FAE7B4]"] * {
+  color: #24190a !important;
+}
+
+/* Rustic parchment primary ink across dark glass surfaces */
+html.dark [class*="text-[#312615]"],
+html.dark [class*="text-[#312614]"],
+html.dark [class*="text-[#312616]"],
+html.dark [class*="text-[#322717]"],
+html.dark [class*="text-[#322716]"],
+html.dark [class*="text-[#322614]"],
+html.dark [class*="text-[#332714]"],
+html.dark [class*="text-[#342919]"],
+html.dark [class*="text-[#352B1D]"],
+html.dark [class*="text-[#352A18]"],
+html.dark [class*="text-[#362B19]"],
+html.dark [class*="text-[#382C19]"],
+html.dark [class*="text-[#3A2E1B]"],
+html.dark [class*="text-[#3B3120]"],
+html.dark [class*="text-[#3B301D]"],
+html.dark [class*="text-[#3B2F1D]"],
+html.dark [class*="text-[#3B2E1A]"],
+html.dark [class*="text-[#3C3825]"],
+html.dark [class*="text-[#3C3120]"],
+html.dark [class*="text-[#3C301E]"],
+html.dark [class*="text-[#3D311E]"],
+html.dark [class*="text-[#3D2E15]"],
+html.dark [class*="text-[#3E321F]"],
+html.dark [class*="text-[#3F3320]"],
+html.dark [class*="text-[#443724]"],
+html.dark [class*="text-[#453823]"],
+html.dark [class*="text-[#473A26]"],
+html.dark [class*="text-[#483B27]"],
+html.dark [class*="text-[#4A3C26]"],
+html.dark [class*="text-[#4B3F2B]"],
+html.dark [class*="text-[#4B3E2A]"],
+html.dark [class*="text-[#4B3D2A]"],
+html.dark [class*="text-[#4C3F2D]"],
+html.dark [class*="text-[#4C3F2C]"],
+html.dark [class*="text-[#4C3E2A]"],
+html.dark [class*="text-[#4D412E]"],
+html.dark [class*="text-[#4D3F2A]"],
+html.dark [class*="text-[#4E402B]"],
+html.dark [class*="text-[#4F422D]"] {
+  color: #f4e7cf;
+}
+
+/* Warm sandstone muted secondary ink across dark glass surfaces */
+html.dark [class*="text-[#52432D]"],
+html.dark [class*="text-[#584934]"],
+html.dark [class*="text-[#5A4C36]"],
+html.dark [class*="text-[#5A4B35]"],
+html.dark [class*="text-[#5A4B34]"],
+html.dark [class*="text-[#5B4D38]"],
+html.dark [class*="text-[#5B4D37]"],
+html.dark [class*="text-[#5B4C35]"],
+html.dark [class*="text-[#5C4E38]"],
+html.dark [class*="text-[#5C4D36]"],
+html.dark [class*="text-[#5C4C35]"],
+html.dark [class*="text-[#5D4E38]"],
+html.dark [class*="text-[#5E503B]"],
+html.dark [class*="text-[#5E4F39]"],
+html.dark [class*="text-[#5F503A]"],
+html.dark [class*="text-[#63543E]"],
+html.dark [class*="text-[#64553F]"],
+html.dark [class*="text-[#6A5A42]"],
+html.dark [class*="text-[#6A5A40]"],
+html.dark [class*="text-[#6B5D47]"],
+html.dark [class*="text-[#6B5C45]"],
+html.dark [class*="text-[#6B5B44]"],
+html.dark [class*="text-[#6C5E44]"],
+html.dark [class*="text-[#6C5D45]"],
+html.dark [class*="text-[#6C5D44]"],
+html.dark [class*="text-[#6E604A]"],
+html.dark [class*="text-[#6E5F47]"],
+html.dark [class*="text-[#6E5F48]"],
+html.dark [class*="text-[#6F624D]"],
+html.dark [class*="text-[#6F5834]"],
+html.dark [class*="text-[#72634C]"],
+html.dark [class*="text-[#7A684C]"],
+html.dark [class*="text-[#7A633C]"],
+html.dark [class*="text-[#7B694D]"],
+html.dark [class*="text-[#7D6C53]"],
+html.dark [class*="text-[#7D6C52]"],
+html.dark [class*="text-[#7E6E55]"],
+html.dark [class*="text-[#7F6E56]"],
+html.dark [class*="text-[#86765C]"] {
+  color: #cab899;
+}
+
+/* Re-tint warm gold / amber accents to glow softly on dark umber */
+html.dark [class*="text-[#8E6524]"],
+html.dark [class*="text-[#8A6728]"],
+html.dark [class*="text-[#9B6E24]"],
+html.dark [class*="text-[#9B6E22]"],
+html.dark [class*="text-[#9B6F26]"],
+html.dark [class*="text-[#9C6E27]"],
+html.dark [class*="text-[#A97822]"],
+html.dark [class*="text-[#A97722]"],
+html.dark [class*="text-[#7D663C]"],
+html.dark [class*="text-[#7A5B26]"],
+html.dark [class*="text-[#6E4D14]"] {
+  color: #e6ba64;
+}
+
+/* Re-tint sage/olive badges & verified chips in dark mode */
+html.dark [class*="bg-[#EDF3E4]"],
+html.dark [class*="bg-[#E8EDDA]"] {
+  background-color: rgba(86, 108, 44, 0.32) !important;
+  border-color: rgba(164, 194, 108, 0.35) !important;
+  color: #d6e8b2 !important;
+}
+html.dark [class*="text-[#3C5022]"],
+html.dark [class*="text-[#455622]"],
+html.dark [class*="text-[#4F6B28]"],
+html.dark [class*="text-[#5E6D35]"],
+html.dark [class*="text-[#5F6A3B]"],
+html.dark [class*="text-[#465623]"] {
+  color: #c5dc96;
+}
+
+/* Re-tint pale sand surfaces, menu box, transit cards, PoD passport & alerts in dark mode */
+html.dark [class*="bg-[#FBF4E5]"],
+html.dark [class*="bg-[#EFE9D6]"],
+html.dark [class*="bg-[#FCF8EF]"],
+html.dark [class*="bg-[#FCF6E8]"],
+html.dark [class*="bg-[#F8E7D2]"],
+html.dark [class*="bg-[#FBF0D9]"] {
+  background-color: rgba(58, 43, 26, 0.86) !important;
+  border-color: rgba(232, 194, 126, 0.26) !important;
+  color: #f1e3c8 !important;
+}
+
+html.dark [class*="bg-[#E8F2F6]"] {
+  background-color: rgba(25, 62, 80, 0.56) !important;
+  border-color: rgba(122, 186, 212, 0.35) !important;
+}
+html.dark [class*="text-[#1B4F66]"],
+html.dark [class*="text-[#284C5C]"],
+html.dark [class*="text-[#2E4854]"],
+html.dark [class*="text-[#355A6B]"] {
+  color: #b8e2f4 !important;
+}
+
+html.dark [class*="text-[#3D2F1C]"],
+html.dark [class*="text-[#2D2416]"] {
+  color: #f4e7cf !important;
+}
+
+html.dark [class*="text-[#8A3B22]"] {
+  color: #f27268 !important;
+}
+
+html.dark [class*="text-[#1E4A99]"] {
+  color: #7eb4ff !important;
+}
+
+/* Seamless dark-umber photo fade gradients instead of pale cream */
+html.dark [class*="to-[#F4EAD8]"] {
+  --tw-gradient-to: #1e160f var(--tw-gradient-to-position) !important;
+}
+html.dark [class*="to-[#EFE3CE]"] {
+  --tw-gradient-to: #1e160f var(--tw-gradient-to-position) !important;
+}
+html.dark [class*="from-[#F4EAD6]"] {
+  --tw-gradient-from: #221911 var(--tw-gradient-from-position) !important;
+  --tw-gradient-via: rgba(34, 25, 17, 0.45) var(--tw-gradient-via-position) !important;
+}
+
+/* Luminous deeper crimson SOS accents on dark surfaces */
+html.dark .sos-accent-text {
+  color: #f0564e !important;
+}
+
+/* Dark inputs & placeholders */
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #a99778 !important;
+}
+
+/* Dark MapLibre popup & attribution */
+html.dark .maplibregl-ctrl-attrib {
+  background: rgba(34, 25, 16, 0.84) !important;
+}
+html.dark .maplibregl-ctrl-attrib a {
+  color: #d7c39f !important;
+}
+html.dark .maplibregl-popup-content {
+  background: rgba(42, 31, 19, 0.96) !important;
+  border-color: rgba(234, 200, 138, 0.3) !important;
+  color: #f4e8d1 !important;
+}
+html.dark .maplibregl-popup-tip {
+  border-top-color: rgba(42, 31, 19, 0.96) !important;
 }

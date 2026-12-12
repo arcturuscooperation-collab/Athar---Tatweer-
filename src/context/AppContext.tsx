@@ -38,6 +38,9 @@ const SAVED_KEY = 'athar_saved_items_v3';
 const LANG_KEY = 'athar_lang_v1';
 const TOWN_KEY = 'athar_town_v1';
 const BOOKINGS_KEY = 'athar_bookings_v1';
+const THEME_KEY = 'athar_theme_v1';
+
+export type ThemeMode = 'light' | 'dark';
 
 const CROWD_ORDER: CrowdStatus[] = ['Quiet', 'Moderate', 'Busy'];
 const VALID_TOWNS = new Set<string>(UAE_TOWNS.map((t) => t.id));
@@ -62,6 +65,10 @@ interface AppContextValue {
   setLang: (l: Language) => void;
   toggleLang: () => void;
   isRtl: boolean;
+  theme: ThemeMode;
+  setTheme: (t: ThemeMode) => void;
+  toggleTheme: () => void;
+  isDark: boolean;
   town: Town;
   setTown: (t: Town) => void;
   activeTab: TabId;
@@ -126,6 +133,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return saved === 'ar' ? 'ar' : 'en';
     } catch {
       return 'en';
+    }
+  });
+
+  const [theme, setThemeState] = useState<ThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      return saved === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
     }
   });
 
@@ -260,6 +276,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [lang]);
 
   useEffect(() => {
+    const isDarkMode = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDarkMode);
+    document.documentElement.dataset.theme = theme;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', isDarkMode ? '#1D150E' : '#EFE5D3');
+    }
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  useEffect(() => {
     try {
       localStorage.setItem(TOWN_KEY, town);
     } catch {
@@ -314,6 +345,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const setLang = (l: Language) => setLangState(l);
   const toggleLang = () => setLangState((prev) => (prev === 'en' ? 'ar' : 'en'));
+  const setTheme = (t: ThemeMode) => setThemeState(t);
+  const toggleTheme = () => setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
   const setTown = (t: Town) => {
     setTownState(t);
     setSelectedPoiSlug(null);
@@ -459,6 +492,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setLang,
       toggleLang,
       isRtl: lang === 'ar',
+      theme,
+      setTheme,
+      toggleTheme,
+      isDark: theme === 'dark',
       town,
       setTown,
       activeTab,
@@ -502,6 +539,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }),
     [
       lang,
+      theme,
       town,
       activeTab,
       exploreView,

@@ -42,10 +42,10 @@ export const BottomNav: React.FC = () => {
               className={`relative flex flex-col items-center justify-center rounded-[22px] py-2 transition-all duration-200 ${
                 isActive
                   ? isSos
-                    ? 'bg-gradient-to-b from-[#F4CFC1] to-[#E6A088] text-[#9E351B] shadow-[0_6px_16px_-4px_rgba(196,86,52,0.45)]'
+                    ? 'bg-gradient-to-b from-[#C72B23] via-[#A11B15] to-[#7D110C] text-white shadow-[0_6px_18px_-4px_rgba(148,20,14,0.62)] border border-[#EE7A70]/45'
                     : 'bg-gradient-to-b from-[#FAE7B4] via-[#EFC972] to-[#DFA844] text-[#332714] shadow-[0_6px_18px_-4px_rgba(196,138,38,0.5)]'
                   : isSos
-                    ? 'text-[#B8472B] hover:bg-white/40'
+                    ? 'sos-accent-text text-[#941A15] hover:bg-white/40'
                     : 'text-[#4D412E] hover:bg-white/40'
               }`}
               aria-current={isActive ? 'page' : undefined}

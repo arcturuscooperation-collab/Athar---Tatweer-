@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bookmark, ChevronDown, Globe, MapPin } from 'lucide-react';
+import { Bookmark, ChevronDown, Globe, MapPin, Moon, Sun } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TOWN_COORDS, UAE_TOWNS } from '../data/dataset';
 import { getCopy } from '../i18n/translations';
@@ -14,9 +14,9 @@ export const AtharDuneMark: React.FC<{ className?: string }> = ({ className = 'w
   <svg viewBox="0 0 140 42" fill="none" className={className} aria-hidden="true">
     <defs>
       <linearGradient id="athar-dune-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stopColor="#DFB459" />
-        <stop offset="50%" stopColor="#B88123" />
-        <stop offset="100%" stopColor="#E4B85E" />
+        <stop offset="0%" stopColor="#E4BA62" />
+        <stop offset="50%" stopColor="#C28A2B" />
+        <stop offset="100%" stopColor="#E8C06B" />
       </linearGradient>
     </defs>
     <path
@@ -27,10 +27,10 @@ export const AtharDuneMark: React.FC<{ className?: string }> = ({ className = 'w
     />
     <path
       d="M36 35 C55 30, 68 18, 84 18 C99 18, 113 28, 130 34"
-      stroke="#C99438"
+      stroke="#CFA043"
       strokeWidth="2.3"
       strokeLinecap="round"
-      opacity="0.85"
+      opacity="0.88"
     />
   </svg>
 );
@@ -40,7 +40,7 @@ export const AtharBrandHeader: React.FC<AtharBrandHeaderProps> = ({
   subtitleMode = 'motto',
   showTownPicker = true,
 }) => {
-  const { lang, toggleLang, town, setTown, savedItems, setSavedDrawerOpen } = useApp();
+  const { lang, toggleLang, isDark, toggleTheme, town, setTown, savedItems, setSavedDrawerOpen } = useApp();
   const copy = getCopy(lang);
   const [townOpen, setTownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
@@ -72,9 +72,9 @@ export const AtharBrandHeader: React.FC<AtharBrandHeaderProps> = ({
   const currentTownLabel = lang === 'ar' ? currentMeta.label_ar : currentMeta.label_en;
 
   return (
-    <header className="relative z-30 px-4 pt-3 pb-2.5">
-      {/* Top utility row: 9-UAE-town selector + Language RTL toggle + Saved drawer trigger */}
-      <div className="flex items-center justify-between gap-2 mb-1">
+    <header className="relative z-30 px-4 pt-[max(2.75rem,calc(env(safe-area-inset-top)+1.5rem))] pb-2.5">
+      {/* Top utility row lowered cleanly below phone status bar / Dynamic Island */}
+      <div className="flex items-center justify-between gap-2 mb-2">
         {showTownPicker ? (
           <div ref={dropdownRef} className="relative">
             <button
@@ -126,6 +126,21 @@ export const AtharBrandHeader: React.FC<AtharBrandHeaderProps> = ({
 
         <div className="flex items-center gap-1.5">
           <button
+            id="theme-toggle-btn"
+            type="button"
+            onClick={toggleTheme}
+            className="glass-tile flex items-center justify-center w-9 h-9 rounded-full text-[#443724] transition hover:bg-white/70 active:scale-95"
+            aria-label={isDark ? 'Switch to light sand mode' : 'Switch to dark desert dusk mode'}
+            aria-pressed={isDark}
+          >
+            {isDark ? (
+              <Sun className="w-4 h-4 text-[#EBC066] stroke-[2]" />
+            ) : (
+              <Moon className="w-4 h-4 text-[#7D5E26] stroke-[1.9]" />
+            )}
+          </button>
+
+          <button
             id="lang-toggle-btn"
             type="button"
             onClick={toggleLang}
@@ -154,7 +169,7 @@ export const AtharBrandHeader: React.FC<AtharBrandHeaderProps> = ({
       </div>
 
       {/* Centered Athar Crest + Wordmark (increased size for stronger brand presence) */}
-      <div className={`flex flex-col items-center text-center ${compact ? '-mt-1' : 'mt-0.5'}`}>
+      <div className={`flex flex-col items-center text-center ${compact ? '-mt-0.5' : 'mt-1'}`}>
         <AtharDuneMark className={compact ? 'w-20 h-6' : 'w-28 h-9'} />
         <div
           className={`font-medium text-[#3B3120] leading-none mt-1 ${

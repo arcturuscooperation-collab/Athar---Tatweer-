@@ -383,7 +383,7 @@ export const SosView: React.FC = () => {
                   cy="50"
                   r="45"
                   fill="none"
-                  stroke="rgba(196, 86, 52, 0.18)"
+                  stroke="rgba(155, 22, 16, 0.22)"
                   strokeWidth="6"
                 />
                 <circle
@@ -391,7 +391,7 @@ export const SosView: React.FC = () => {
                   cy="50"
                   r="45"
                   fill="none"
-                  stroke="#C85A36"
+                  stroke="#9E1A14"
                   strokeWidth="6"
                   strokeLinecap="round"
                   strokeDasharray="283"
@@ -400,10 +400,10 @@ export const SosView: React.FC = () => {
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-[28px] font-extrabold text-[#B74A28] leading-none tabular-nums">
+                <span className="sos-accent-text text-[28px] font-extrabold text-[#8E1510] leading-none tabular-nums">
                   0:{countdown.toString().padStart(2, '0')}
                 </span>
-                <span className="text-[11px] font-semibold text-[#7A5745] mt-1">
+                <span className="text-[11px] font-semibold text-[#7A443C] mt-1">
                   {countdown === 0 ? copy.sos.sent : copy.sos.sending}
                 </span>
               </div>
@@ -435,11 +435,11 @@ export const SosView: React.FC = () => {
                       <span className="text-[13px] font-semibold text-[#312615]">{s.label}</span>
                     </div>
                     {s.done ? (
-                      <span className="w-5 h-5 rounded-full bg-[#C85A36] text-white flex items-center justify-center">
+                      <span className="w-5 h-5 rounded-full bg-[#9E1A14] text-white flex items-center justify-center">
                         <Check className="w-3 h-3 stroke-[3]" />
                       </span>
                     ) : (
-                      <span className="w-5 h-5 rounded-full border-2 border-[#C85A36]/45 border-t-[#C85A36] animate-spin" />
+                      <span className="w-5 h-5 rounded-full border-2 border-[#9E1A14]/45 border-t-[#9E1A14] animate-spin" />
                     )}
                   </div>
                 );
@@ -516,9 +516,9 @@ export const SosView: React.FC = () => {
           </div>
         )}
 
-        {/* SOS Title + Hold-for-3-seconds Glowing Terracotta Orb (Page 10) */}
+        {/* SOS Title + Hold-for-3-seconds Glowing Deep Crimson Orb (Page 10) */}
         <div className="text-center pt-1">
-          <h1 className="text-[36px] font-black text-[#BA4B2B] leading-none tracking-tight">
+          <h1 className="sos-accent-text text-[36px] font-black text-[#8F1510] leading-none tracking-tight">
             SOS
           </h1>
           <p className="text-sm font-semibold text-[#4B3D2A] mt-0.5">{copy.sos.helpIsClose}</p>
@@ -785,10 +785,10 @@ export const SosView: React.FC = () => {
                 href={`tel:${e.num}`}
                 className="glass-panel rounded-[20px] px-2.5 py-2.5 flex items-center justify-center gap-2 transition hover:bg-white/80 active:scale-95"
               >
-                <Icon className="w-5 h-5 text-[#5D4E38] shrink-0 stroke-[1.75]" />
+                <Icon className="sos-accent-text w-5 h-5 text-[#8F1510] shrink-0 stroke-[1.9]" />
                 <div className="leading-tight">
                   <div className="text-[10.5px] font-semibold text-[#5C4E38]">{e.label}</div>
-                  <div className="text-[17px] font-black text-[#BA4B2B] tabular-nums">{e.num}</div>
+                  <div className="sos-accent-text text-[17px] font-black text-[#8F1510] tabular-nums">{e.num}</div>
                 </div>
               </a>
             );

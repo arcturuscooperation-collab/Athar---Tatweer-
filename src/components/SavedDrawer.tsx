@@ -66,13 +66,13 @@ export const SavedDrawer: React.FC = () => {
       }}
     >
       <div className="relative w-full max-w-[430px] h-dvh overflow-y-auto no-scrollbar athar-shell-bg shadow-2xl border-x border-white/75 flex flex-col">
-        {/* Top Athar brand header + close button matching Page 20 */}
-        <div className="relative px-4 pt-4 pb-2 flex flex-col items-center">
+        {/* Top Athar brand header + close button matching Page 20 with safe-area top clearance */}
+        <div className="relative px-4 pt-[max(2.75rem,calc(env(safe-area-inset-top)+1.5rem))] pb-2 flex flex-col items-center">
           <button
             id="saved-drawer-close"
             type="button"
             onClick={() => setSavedDrawerOpen(false)}
-            className="absolute top-4 end-4 glass-tile w-9 h-9 rounded-full flex items-center justify-center text-[#3D311E] active:scale-95"
+            className="absolute top-[max(2.75rem,calc(env(safe-area-inset-top)+1.5rem))] end-4 glass-tile w-9 h-9 rounded-full flex items-center justify-center text-[#3D311E] active:scale-95"
             aria-label="Close Your Saved"
           >
             <X className="w-4 h-4" />

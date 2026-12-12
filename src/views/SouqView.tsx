@@ -152,8 +152,8 @@ export const SouqView: React.FC = () => {
           />
           <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-[#EFE3CE]" />
 
-          {/* Top Bar overlay: Back, Athar crest, Bookmark */}
-          <div className="absolute top-3 inset-x-4 flex items-center justify-between">
+          {/* Top Bar overlay: Back, Athar crest, Bookmark (cleared below phone status bar) */}
+          <div className="absolute top-[max(2.5rem,calc(env(safe-area-inset-top)+1.25rem))] inset-x-4 flex items-center justify-between">
             <button
               id="souq-detail-back"
               type="button"
