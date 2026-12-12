@@ -5,6 +5,7 @@ import {
   MapPin,
   MessageCircle,
   Navigation,
+  RotateCcw,
   ShoppingBag,
   Utensils,
   X,
@@ -23,6 +24,7 @@ export const SavedDrawer: React.FC = () => {
     setSavedDrawerOpen,
     savedItems,
     removeSavedItem,
+    clearAllSavedItems,
     setSelectedPoi,
     setSelectedStore,
     setActiveTab,
@@ -59,6 +61,9 @@ export const SavedDrawer: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label={copy.saved.title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setSavedDrawerOpen(false);
+      }}
     >
       <div className="relative w-full max-w-[430px] h-dvh overflow-y-auto no-scrollbar athar-shell-bg shadow-2xl border-x border-white/75 flex flex-col">
         {/* Top Athar brand header + close button matching Page 20 */}
@@ -81,17 +86,32 @@ export const SavedDrawer: React.FC = () => {
         </div>
 
         <div className="px-4 pt-2 pb-10 space-y-4 flex-1">
-          {/* Bookmark Icon + Title matching Page 20 */}
-          <div className="flex items-start gap-3">
-            <div className="glass-tile w-12 h-12 rounded-[16px] flex items-center justify-center text-[#4C3E2A] shrink-0">
-              <Bookmark className="w-5 h-5 stroke-[1.8]" />
+          {/* Bookmark Icon + Title + 1-tap Reset button matching Page 20 */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="glass-tile w-12 h-12 rounded-[16px] flex items-center justify-center text-[#4C3E2A] shrink-0">
+                <Bookmark className="w-5 h-5 stroke-[1.8]" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-[26px] font-extrabold text-[#312615] leading-tight">
+                  {copy.saved.title}
+                </h2>
+                <p className="text-xs text-[#6B5B44] mt-0.5">{copy.saved.subtitle}</p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-[26px] font-extrabold text-[#312615] leading-tight">
-                {copy.saved.title}
-              </h2>
-              <p className="text-xs text-[#6B5B44] mt-0.5">{copy.saved.subtitle}</p>
-            </div>
+
+            {savedItems.length > 0 && (
+              <button
+                id="saved-drawer-reset"
+                type="button"
+                onClick={clearAllSavedItems}
+                className="glass-tile rounded-full px-3 py-1.5 text-[11px] font-bold text-[#8E3C1D] hover:bg-white/85 inline-flex items-center gap-1 shrink-0 active:scale-95"
+                aria-label="Reset all saved items"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>{lang === 'ar' ? 'إعادة ضبط' : 'Reset'}</span>
+              </button>
+            )}
           </div>
 
           {/* 3-tab segmented pill bar: Stores | Places | Restaurants (Page 20) */}

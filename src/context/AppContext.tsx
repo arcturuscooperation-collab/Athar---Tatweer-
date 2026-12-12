@@ -34,7 +34,7 @@ import type {
   TripBooking,
 } from '../types/athar';
 
-const SAVED_KEY = 'athar_saved_items_v2';
+const SAVED_KEY = 'athar_saved_items_v3';
 const LANG_KEY = 'athar_lang_v1';
 const TOWN_KEY = 'athar_town_v1';
 const BOOKINGS_KEY = 'athar_bookings_v1';
@@ -55,93 +55,6 @@ function buildInitialWeatherMap(): Record<Town, LiveTownWeather> {
     },
     {} as Record<Town, LiveTownWeather>
   );
-}
-
-function buildInitialSaved(bundle: AtharLiveBundle): SavedItem[] {
-  const defaultStore =
-    bundle.stores.find((s) => s.slug === 'liwa-al-dhafra-dates-coop') ||
-    bundle.stores[5] ||
-    bundle.stores[0];
-  const defaultStore2 =
-    bundle.stores.find((s) => s.slug === 'al-nakhla-crafts') || bundle.stores[1];
-  const defaultPlace = bundle.pois.find((p) => p.slug === 'al-jahili-fort') || bundle.pois[0];
-  const defaultRest =
-    bundle.pois.find((p) => p.category === 'Food' || p.category === 'Cafe') || bundle.pois[2];
-
-  const items: SavedItem[] = [];
-  if (defaultStore) {
-    items.push({
-      id: `store:${defaultStore.slug}`,
-      kind: 'store',
-      slug: defaultStore.slug,
-      title_en: defaultStore.name_en,
-      title_ar: defaultStore.name_ar,
-      subtitle_en: defaultStore.description_en,
-      subtitle_ar: defaultStore.description_ar,
-      location_en: `${defaultStore.town}, Abu Dhabi`,
-      location_ar: `${defaultStore.town_ar}، أبوظبي`,
-      image_url: resolveImage(defaultStore.image_url),
-      whatsapp_number: defaultStore.whatsapp_number,
-      lat: defaultStore.lat,
-      lng: defaultStore.lng,
-      savedAt: Date.now() - 120000,
-    });
-  }
-  if (defaultStore2 && defaultStore2.slug !== defaultStore?.slug) {
-    items.push({
-      id: `store:${defaultStore2.slug}`,
-      kind: 'store',
-      slug: defaultStore2.slug,
-      title_en: defaultStore2.name_en,
-      title_ar: defaultStore2.name_ar,
-      subtitle_en: defaultStore2.description_en,
-      subtitle_ar: defaultStore2.description_ar,
-      location_en: `${defaultStore2.town}, Abu Dhabi`,
-      location_ar: `${defaultStore2.town_ar}، أبوظبي`,
-      image_url: resolveImage(defaultStore2.image_url),
-      whatsapp_number: defaultStore2.whatsapp_number,
-      lat: defaultStore2.lat,
-      lng: defaultStore2.lng,
-      savedAt: Date.now() - 240000,
-    });
-  }
-  if (defaultPlace) {
-    items.push({
-      id: `place:${defaultPlace.slug}`,
-      kind: 'place',
-      slug: defaultPlace.slug,
-      title_en: defaultPlace.name_en,
-      title_ar: defaultPlace.name_ar,
-      subtitle_en: defaultPlace.short_description_en,
-      subtitle_ar: defaultPlace.short_description_ar,
-      location_en: `${defaultPlace.town}, Abu Dhabi`,
-      location_ar: `${defaultPlace.town_ar}، أبوظبي`,
-      image_url: resolveImage(defaultPlace.image_url),
-      whatsapp_number: defaultPlace.whatsapp_number,
-      lat: defaultPlace.lat,
-      lng: defaultPlace.lng,
-      savedAt: Date.now() - 360000,
-    });
-  }
-  if (defaultRest) {
-    items.push({
-      id: `restaurant:${defaultRest.slug}`,
-      kind: 'restaurant',
-      slug: defaultRest.slug,
-      title_en: defaultRest.name_en,
-      title_ar: defaultRest.name_ar,
-      subtitle_en: defaultRest.short_description_en,
-      subtitle_ar: defaultRest.short_description_ar,
-      location_en: `${defaultRest.town}, Abu Dhabi`,
-      location_ar: `${defaultRest.town_ar}، أبوظبي`,
-      image_url: resolveImage(defaultRest.image_url),
-      whatsapp_number: defaultRest.whatsapp_number,
-      lat: defaultRest.lat,
-      lng: defaultRest.lng,
-      savedAt: Date.now() - 480000,
-    });
-  }
-  return items;
 }
 
 interface AppContextValue {
@@ -166,6 +79,7 @@ interface AppContextValue {
   toggleSavePoi: (poi: Poi) => void;
   toggleSaveStore: (store: SouqStore) => void;
   removeSavedItem: (id: string) => void;
+  clearAllSavedItems: () => void;
   guideSeedPrompt: string | null;
   askAthar: (prompt: string) => void;
   clearGuideSeedPrompt: () => void;
@@ -238,6 +152,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [savedItems, setSavedItems] = useState<SavedItem[]>(() => {
     try {
+      localStorage.removeItem('athar_saved_items_v1');
+      localStorage.removeItem('athar_saved_items_v2');
       const raw = localStorage.getItem(SAVED_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
@@ -251,7 +167,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       // ignore storage errors
     }
-    return buildInitialSaved(getCachedBundle() || getSeedBundle());
+    return [];
   });
 
   const [bookings, setBookings] = useState<TripBooking[]>(() => {
@@ -511,6 +427,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSavedItems((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const clearAllSavedItems = () => {
+    setSavedItems([]);
+    try {
+      localStorage.removeItem(SAVED_KEY);
+      localStorage.removeItem('athar_saved_items_v2');
+      localStorage.removeItem('athar_saved_items_v1');
+    } catch {
+      // ignore
+    }
+  };
+
   const askAthar = (prompt: string) => {
     setSelectedPoiSlug(null);
     setSelectedStoreSlug(null);
@@ -549,6 +476,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toggleSavePoi,
       toggleSaveStore,
       removeSavedItem,
+      clearAllSavedItems,
       guideSeedPrompt,
       askAthar,
       clearGuideSeedPrompt,
