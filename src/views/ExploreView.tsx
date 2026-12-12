@@ -7,6 +7,7 @@ import {
   Calendar,
   CalendarCheck,
   ChevronRight,
+  Clock,
   Cloud,
   CloudRain,
   CloudSun,
@@ -19,6 +20,7 @@ import {
   MapPin,
   Mic,
   Moon,
+  Navigation,
   Search,
   ShieldCheck,
   ShoppingBag,
@@ -30,7 +32,7 @@ import {
   Wind,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { haversineKm, TOWN_COORDS } from '../data/dataset';
+import { googleMapsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
 import { IMAGES } from '../data/images';
 import { getCopy } from '../i18n/translations';
 import { computeSafeExitCountdown } from '../services/weatherService';
@@ -254,37 +256,63 @@ export const ExploreView: React.FC = () => {
           </div>
         </form>
 
-        {/* Horizontal Category Icon Strip matching Pages 4, 5, 8, 12 */}
-        <div className="flex items-start gap-2 overflow-x-auto no-scrollbar pb-0.5">
-          {quickActions.map((act) => {
-            const Icon = act.icon;
-            return (
-              <button
-                key={act.id}
-                id={`explore-cat-${act.id}`}
-                type="button"
-                onClick={act.onClick}
-                className="shrink-0 flex flex-col items-center gap-1 w-[62px] group"
-              >
-                <div
-                  className={`w-[50px] h-[50px] rounded-[17px] flex items-center justify-center transition-all ${
+        {/* 2-Row Frosted Glass Category Grid (Page 8 style — zero right-edge cutoff!) */}
+        <div className="glass-panel rounded-[22px] p-2 space-y-1.5">
+          <div className="grid grid-cols-5 gap-1">
+            {quickActions.slice(0, 5).map((act) => {
+              const Icon = act.icon;
+              return (
+                <button
+                  key={act.id}
+                  id={`explore-cat-${act.id}`}
+                  type="button"
+                  onClick={act.onClick}
+                  className={`flex flex-col items-center justify-center gap-1 rounded-[15px] py-2 px-1 transition-all ${
                     act.active
-                      ? 'gold-pill scale-[1.03]'
-                      : 'glass-tile text-[#483B27] group-hover:bg-white/80'
+                      ? 'gold-pill scale-[1.02]'
+                      : 'glass-tile text-[#483B27] hover:bg-white/80'
                   }`}
                 >
-                  <Icon className="w-5 h-5 stroke-[1.75]" />
-                </div>
-                <span
-                  className={`text-[10.5px] text-center leading-tight line-clamp-2 ${
-                    act.active ? 'font-bold text-[#322614]' : 'font-medium text-[#5A4C36]'
+                  <Icon className="w-[18px] h-[18px] stroke-[1.8]" />
+                  <span
+                    className={`text-[10px] text-center leading-tight truncate w-full ${
+                      act.active ? 'font-bold text-[#322614]' : 'font-semibold text-[#5A4C36]'
+                    }`}
+                  >
+                    {act.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-4 gap-1.5">
+            {quickActions.slice(5).map((act) => {
+              const Icon = act.icon;
+              return (
+                <button
+                  key={act.id}
+                  id={`explore-cat-${act.id}`}
+                  type="button"
+                  onClick={act.onClick}
+                  className={`flex flex-col items-center justify-center gap-1 rounded-[15px] py-2 px-1 transition-all ${
+                    act.active
+                      ? 'gold-pill scale-[1.02]'
+                      : 'glass-tile text-[#483B27] hover:bg-white/80'
                   }`}
                 >
-                  {act.label}
-                </span>
-              </button>
-            );
-          })}
+                  <Icon className="w-[18px] h-[18px] stroke-[1.8]" />
+                  <span
+                    className={`text-[10px] text-center leading-tight truncate w-full ${
+                      act.active ? 'font-bold text-[#322614]' : 'font-semibold text-[#5A4C36]'
+                    }`}
+                  >
+                    {act.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* ================================================================ */}
@@ -745,20 +773,84 @@ export const ExploreView: React.FC = () => {
                       ? currentStory.heritage_story_title_ar || currentStory.name_ar
                       : currentStory.heritage_story_title_en || currentStory.name_en}
                   </h2>
-                  <p className={`text-[13px] text-[#4C3F2C] mt-1.5 leading-relaxed ${expandedStory ? '' : 'line-clamp-3'}`}>
-                    {lang === 'ar'
-                      ? currentStory.heritage_story_ar || currentStory.description_ar
-                      : currentStory.heritage_story_en || currentStory.description_en}
-                  </p>
+
+                  {!expandedStory ? (
+                    <p className="text-[13px] text-[#4C3F2C] mt-1.5 leading-relaxed line-clamp-2">
+                      {lang === 'ar'
+                        ? currentStory.heritage_story_ar || currentStory.short_description_ar
+                        : currentStory.heritage_story_en || currentStory.short_description_en}
+                    </p>
+                  ) : (
+                    <div
+                      id="heritage-story-expanded"
+                      className="mt-2.5 space-y-3 border-t border-[#5B4728]/15 pt-3"
+                    >
+                      <p className="text-[13.5px] text-[#3B2F1D] leading-relaxed font-medium">
+                        {lang === 'ar'
+                          ? currentStory.heritage_story_ar || currentStory.description_ar
+                          : currentStory.heritage_story_en || currentStory.description_en}
+                      </p>
+
+                      {((lang === 'ar' && currentStory.description_ar !== currentStory.heritage_story_ar) ||
+                        (lang === 'en' && currentStory.description_en !== currentStory.heritage_story_en)) && (
+                        <p className="text-[12.5px] text-[#584934] leading-relaxed">
+                          {lang === 'ar' ? currentStory.description_ar : currentStory.description_en}
+                        </p>
+                      )}
+
+                      {(currentStory.provenance_note_en || currentStory.provenance_note_ar) && (
+                        <div className="glass-tile rounded-[16px] px-3 py-2 text-[11.5px] text-[#465623] font-medium">
+                          {lang === 'ar' ? currentStory.provenance_note_ar : currentStory.provenance_note_en}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="glass-tile rounded-full px-2.5 py-1 text-[10.5px] font-semibold text-[#4A3C26] inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-[#8E6524]" />
+                          {lang === 'ar' ? currentStory.hours_ar : currentStory.hours}
+                        </span>
+                        <VehicleTierPill tier={currentStory.vehicle_tier} lang={lang} />
+                        {currentStory.step_free && <PodPill lang={lang} />}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-0.5">
+                        <a
+                          href={googleMapsUrl(currentStory.lat, currentStory.lng)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="glass-tile rounded-full py-2 px-3 text-xs font-bold text-[#352A18] inline-flex items-center justify-center gap-1.5"
+                        >
+                          <Navigation className="w-3.5 h-3.5 text-[#8E6524]" />
+                          <span>{copy.explore.getDirections}</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            askAthar(
+                              lang === 'ar'
+                                ? `احكِ لي المزيد عن تاريخ ${currentStory.name_ar} في ${currentStory.town_ar}`
+                                : `Tell me the full heritage history of ${currentStory.name_en} in ${currentStory.town}`
+                            )
+                          }
+                          className="glass-tile rounded-full py-2 px-3 text-xs font-bold text-[#352A18] inline-flex items-center justify-center gap-1.5"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-[#B17C24]" />
+                          <span>{lang === 'ar' ? 'اسأل أثر' : 'Ask Athar'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="flex items-center gap-2 mt-4">
                     <button
+                      id="heritage-read-story-btn"
                       type="button"
                       onClick={() => setExpandedStory((e) => !e)}
                       className="gold-pill flex-1 rounded-full py-2.5 px-4 text-sm font-bold inline-flex items-center justify-center gap-2"
                     >
                       <span>{expandedStory ? copy.explore.closeStory : copy.explore.readStory}</span>
-                      {isRtl ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+                      {!expandedStory &&
+                        (isRtl ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />)}
                     </button>
                     <button
                       type="button"
@@ -836,10 +928,13 @@ export const ExploreView: React.FC = () => {
                   <h2 className="text-[19px] font-bold text-[#322716]">
                     {copy.explore.tablesWorthTrying}
                   </h2>
-                  <p className="text-xs text-[#6B5C45]">{copy.explore.localFavourites}</p>
+                  <p className="text-xs text-[#6B5C45]">
+                    {copy.explore.localFavourites} · {foodSpots.length}{' '}
+                    {lang === 'ar' ? 'مطعم ومقهى' : 'restaurants & cafes'}
+                  </p>
                 </div>
-                <span className="glass-tile w-8 h-8 rounded-full flex items-center justify-center text-[#5A4B34]">
-                  <ChevronRight className={`w-4 h-4 ${isRtl ? 'rotate-180' : ''}`} />
+                <span className="glass-tile rounded-full px-2.5 py-1 text-[11px] font-bold text-[#5A4B34]">
+                  {foodSpots.length}
                 </span>
               </div>
 

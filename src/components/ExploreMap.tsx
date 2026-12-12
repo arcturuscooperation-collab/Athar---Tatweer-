@@ -8,7 +8,9 @@ import {
   Fuel,
   HeartPulse,
   Info,
+  Minus,
   Navigation,
+  Plus,
   Shield,
   Sun,
   Wind,
@@ -18,7 +20,14 @@ import {
 import { useApp } from '../context/AppContext';
 import { googleMapsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
 import { getCopy } from '../i18n/translations';
-import { CrowdPill, PodPill, ProvenancePill, TIER_COLORS, UTILITY_COLORS, VehicleTierPill } from './Badges';
+import {
+  CrowdPill,
+  PodPill,
+  ProvenancePill,
+  TIER_COLORS,
+  UTILITY_COLORS,
+  VehicleTierPill,
+} from './Badges';
 import type { DesertUtility, VehicleTier } from '../types/athar';
 
 interface ExploreMapProps {
@@ -28,6 +37,69 @@ interface ExploreMapProps {
 type SelectedPin =
   | { kind: 'poi'; slug: string }
   | { kind: 'utility'; data: DesertUtility };
+
+function supportsWebGL(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(
+      window.WebGLRenderingContext &&
+        (canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Web Mercator projection helpers for pure-HTML slippy tile fallback when WebGL is disabled
+function lngToTileX(lng: number, z: number): number {
+  return ((lng + 180) / 360) * Math.pow(2, z);
+}
+function latToTileY(lat: number, z: number): number {
+  const rad = (lat * Math.PI) / 180;
+  return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * Math.pow(2, z);
+}
+
+const OSM_TILE_URLS = ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'];
+const CARTO_OSM_TILE_URLS = [
+  'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+  'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+  'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+];
+
+function buildRasterStyle(tiles: string[], attribution: string): maplibregl.StyleSpecification {
+  return {
+    version: 8,
+    sources: {
+      osm: {
+        type: 'raster',
+        tiles,
+        tileSize: 256,
+        attribution,
+      },
+    },
+    layers: [
+      {
+        id: 'sand-bg',
+        type: 'background',
+        paint: {
+          'background-color': '#EBE0CA',
+        },
+      },
+      {
+        id: 'osm-tiles',
+        type: 'raster',
+        source: 'osm',
+        minzoom: 0,
+        maxzoom: 19,
+        paint: {
+          'raster-saturation': -0.14,
+          'raster-brightness-min': 0.03,
+          'raster-contrast': -0.04,
+        },
+      },
+    ],
+  };
+}
 
 export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]' }) => {
   const {
@@ -51,7 +123,9 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
   const [tierFilter, setTierFilter] = useState<VehicleTier | 'all'>('all');
   const [showUtilities, setShowUtilities] = useState(true);
   const [activePin, setActivePin] = useState<SelectedPin | null>(null);
-  const [mapError, setMapError] = useState(false);
+  const [useHtmlFallback, setUseHtmlFallback] = useState(() => !supportsWebGL());
+  const [fallbackZoom, setFallbackZoom] = useState(() => Math.round(center.zoom));
+  const [fallbackProvider, setFallbackProvider] = useState<'osm' | 'carto'>('osm');
 
   const activePoi = useMemo(() => {
     if (!activePin || activePin.kind !== 'poi') return null;
@@ -72,82 +146,96 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
     return utilities.filter((u) => u.town === town);
   }, [utilities, town, showUtilities]);
 
-  // Initialize MapLibre GL with free keyless OpenStreetMap raster tiles (with WebGL safety guard)
+  // Initialize MapLibre GL with OpenStreetMap raster tiles, automatic Carto OSM failover & ResizeObserver
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    if (useHtmlFallback || !containerRef.current || mapRef.current) return;
 
     let map: maplibregl.Map | null = null;
+    let osmErrors = 0;
+    let switchedToCarto = false;
+    let cartoErrors = 0;
+
     try {
       map = new maplibregl.Map({
         container: containerRef.current,
-        style: {
-          version: 8,
-          sources: {
-            osm: {
-              type: 'raster',
-              tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-              tileSize: 256,
-              attribution: '© OpenStreetMap contributors',
-            },
-          },
-          layers: [
-            {
-              id: 'osm-tiles',
-              type: 'raster',
-              source: 'osm',
-              minzoom: 0,
-              maxzoom: 19,
-              paint: {
-                'raster-saturation': -0.18,
-                'raster-brightness-min': 0.04,
-                'raster-contrast': -0.05,
-              },
-            },
-          ],
-        },
+        style: buildRasterStyle(OSM_TILE_URLS, '© OpenStreetMap contributors'),
         center: [center.lng, center.lat],
         zoom: center.zoom,
         attributionControl: { compact: true },
       });
 
-      map.on('error', () => {
-        // Keep map interactive even if an individual tile fails offline
+      map.once('load', () => {
+        map?.resize();
+      });
+
+      map.on('error', (evt) => {
+        const msg = String((evt as { error?: { message?: string } })?.error?.message || '');
+        if (/webgl|context/i.test(msg)) {
+          setUseHtmlFallback(true);
+          return;
+        }
+        // Automatic failover if tile.openstreetmap.org blocks CORS/Referer in an iframe preview
+        if (!switchedToCarto) {
+          osmErrors += 1;
+          if (osmErrors >= 2 && map) {
+            switchedToCarto = true;
+            try {
+              map.setStyle(
+                buildRasterStyle(CARTO_OSM_TILE_URLS, '© OpenStreetMap · CARTO')
+              );
+            } catch {
+              setUseHtmlFallback(true);
+            }
+          }
+        } else {
+          cartoErrors += 1;
+          if (cartoErrors >= 4) {
+            setUseHtmlFallback(true);
+          }
+        }
       });
 
       mapRef.current = map;
     } catch {
-      setMapError(true);
+      setUseHtmlFallback(true);
+      return;
     }
 
+    const ro = new ResizeObserver(() => {
+      mapRef.current?.resize();
+    });
+    if (containerRef.current) ro.observe(containerRef.current);
+
     return () => {
+      ro.disconnect();
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       map?.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [useHtmlFallback]);
 
   // Fly to selected town when town changes
   useEffect(() => {
+    setActivePin(null);
+    setFallbackZoom(Math.max(9, Math.min(14, Math.round(center.zoom))));
     const map = mapRef.current;
     if (!map) return;
-    setActivePin(null);
     map.flyTo({
       center: [center.lng, center.lat],
       zoom: center.zoom,
-      duration: 750,
+      duration: 650,
     });
   }, [town, center.lat, center.lng, center.zoom]);
 
-  // Sync color-coded markers for Vehicle Tiers 1-4 and ADNOC / Tyre / SEHA utilities
+  // Sync color-coded MapLibre DOM markers for Vehicle Tiers 1-4 and ADNOC / Tyre / SEHA utilities
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || useHtmlFallback) return;
 
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
 
-    // POI markers color-coded by Vehicle Tier 1-4
     townPois.forEach((poi) => {
       const color = TIER_COLORS[poi.vehicle_tier].hex;
       const el = document.createElement('button');
@@ -183,7 +271,6 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
       markersRef.current.push(marker);
     });
 
-    // Utility markers (ADNOC fuel, Tyre inflation bays, SEHA hospitals, Civil Defence, Police)
     townUtilities.forEach((util) => {
       const meta = UTILITY_COLORS[util.utility_type] || { hex: '#1D5FD6', labelEn: 'Util' };
       const glyph =
@@ -223,16 +310,62 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
         .addTo(map);
       markersRef.current.push(marker);
     });
-  }, [townPois, townUtilities]);
+  }, [townPois, townUtilities, useHtmlFallback]);
 
   const handleRecentre = () => {
     setActivePin(null);
+    if (useHtmlFallback) {
+      setFallbackZoom(Math.max(9, Math.min(14, Math.round(center.zoom))));
+      return;
+    }
     mapRef.current?.flyTo({
       center: [center.lng, center.lat],
       zoom: center.zoom,
       duration: 600,
     });
   };
+
+  const handleZoom = (delta: number) => {
+    if (useHtmlFallback) {
+      setFallbackZoom((z) => Math.max(8, Math.min(15, z + delta)));
+      return;
+    }
+    const map = mapRef.current;
+    if (!map) return;
+    map.easeTo({ zoom: map.getZoom() + delta, duration: 250 });
+  };
+
+  // Precompute HTML slippy-tile grid & projected pins for WebGL-free fallback
+  const slippyFallback = useMemo(() => {
+    if (!useHtmlFallback) return null;
+    const z = fallbackZoom;
+    const cx = lngToTileX(center.lng, z);
+    const cy = latToTileY(center.lat, z);
+    const baseTx = Math.floor(cx);
+    const baseTy = Math.floor(cy);
+    const tiles: { tx: number; ty: number; left: number; top: number; url: string }[] = [];
+
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const tx = baseTx + dx;
+        const ty = baseTy + dy;
+        const left = (tx - cx) * 256;
+        const top = (ty - cy) * 256;
+        const url =
+          fallbackProvider === 'osm'
+            ? `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`
+            : `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${tx}/${ty}.png`;
+        tiles.push({ tx, ty, left, top, url });
+      }
+    }
+
+    const project = (lat: number, lng: number) => ({
+      dx: (lngToTileX(lng, z) - cx) * 256,
+      dy: (latToTileY(lat, z) - cy) * 256,
+    });
+
+    return { tiles, project };
+  }, [useHtmlFallback, fallbackZoom, center.lat, center.lng, fallbackProvider]);
 
   return (
     <div className="space-y-2.5">
@@ -290,27 +423,106 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
         </button>
       </div>
 
-      {/* Rounded glass-framed MapLibre container matching Page 7 */}
-      <div className={`relative w-full ${heightClass} rounded-[26px] overflow-hidden border-[1.5px] border-white/80 shadow-glass bg-[#E9DEC8]`}>
-        <div ref={containerRef} className="w-full h-full" />
-        {mapError && (
-          <div className="absolute inset-0 z-10 p-4 pt-14 overflow-y-auto bg-[#EFE4D0]/95 flex flex-col gap-2">
-            <p className="text-[11px] font-semibold text-[#6A5A42]">
-              {lang === 'ar'
-                ? 'وضع الخريطة التفاعلية الخفيفة (اختر أي معلم للاتجاهات):'
-                : 'Lightweight map view (tap any pin for directions):'}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {townPois.slice(0, 10).map((poi) => (
-                <button
-                  key={poi.slug}
-                  type="button"
-                  onClick={() => setActivePin({ kind: 'poi', slug: poi.slug })}
-                  className="glass-tile rounded-full px-2.5 py-1 text-[11px] font-bold text-[#352B1D]"
-                >
-                  T{poi.vehicle_tier} · {lang === 'ar' ? poi.name_ar : poi.name_en}
-                </button>
+      {/* Rounded glass-framed Map container matching Page 7 */}
+      <div
+        className={`relative w-full ${heightClass} rounded-[26px] overflow-hidden border-[1.5px] border-white/80 shadow-glass bg-[#E9DEC8]`}
+      >
+        {!useHtmlFallback ? (
+          <div ref={containerRef} className="w-full h-full" />
+        ) : (
+          /* Pure HTML/CSS OpenStreetMap Slippy-Tile Map (works even without WebGL!) */
+          <div className="relative w-full h-full overflow-hidden bg-[#EAE0CC]">
+            {/* Warm sand topographic fallback pattern behind tiles */}
+            <div
+              className="absolute inset-0 opacity-35"
+              style={{
+                backgroundImage:
+                  'radial-gradient(#B59560 1px, transparent 1px), linear-gradient(135deg, #F3E9D4 0%, #E3D2B2 100%)',
+                backgroundSize: '20px 20px, 100% 100%',
+              }}
+            />
+
+            {/* Rendered 3x3 OSM raster tiles centered on the selected town */}
+            <div className="absolute left-1/2 top-1/2">
+              {slippyFallback?.tiles.map((tile) => (
+                <img
+                  key={`${fallbackProvider}-${tile.tx}-${tile.ty}`}
+                  src={tile.url}
+                  alt=""
+                  draggable={false}
+                  onError={() => {
+                    if (fallbackProvider === 'osm') setFallbackProvider('carto');
+                  }}
+                  style={{
+                    position: 'absolute',
+                    left: `${tile.left}px`,
+                    top: `${tile.top}px`,
+                    width: '256px',
+                    height: '256px',
+                    maxWidth: 'none',
+                    filter: 'saturate(0.86) contrast(0.96)',
+                  }}
+                />
               ))}
+
+              {/* Projected Color-Coded Vehicle Tier 1-4 Pins */}
+              {townPois.map((poi) => {
+                const pos = slippyFallback?.project(poi.lat, poi.lng);
+                if (!pos || Math.abs(pos.dx) > 220 || Math.abs(pos.dy) > 220) return null;
+                return (
+                  <button
+                    key={poi.slug}
+                    type="button"
+                    onClick={() => setActivePin({ kind: 'poi', slug: poi.slug })}
+                    style={{
+                      position: 'absolute',
+                      left: `${pos.dx - 13}px`,
+                      top: `${pos.dy - 13}px`,
+                      background: TIER_COLORS[poi.vehicle_tier].hex,
+                    }}
+                    className="w-[26px] h-[26px] rounded-full text-white font-extrabold text-[11px] border-2 border-[#FCF8EF] shadow-md flex items-center justify-center z-10 hover:scale-110 transition"
+                    aria-label={`${poi.name_en} (Tier ${poi.vehicle_tier})`}
+                  >
+                    T{poi.vehicle_tier}
+                  </button>
+                );
+              })}
+
+              {/* Projected Utility Pins (ADNOC / Tyre / SEHA) */}
+              {townUtilities.map((util) => {
+                const pos = slippyFallback?.project(util.lat, util.lng);
+                if (!pos || Math.abs(pos.dx) > 220 || Math.abs(pos.dy) > 220) return null;
+                const meta = UTILITY_COLORS[util.utility_type] || { hex: '#1D5FD6' };
+                const glyph =
+                  util.utility_type === 'ADNOC Fuel'
+                    ? '⛽'
+                    : util.utility_type === 'Tyre Inflation Bay'
+                      ? '🛞'
+                      : util.utility_type === 'SEHA Hospital'
+                        ? '✚'
+                        : '★';
+                return (
+                  <button
+                    key={util.slug}
+                    type="button"
+                    onClick={() => setActivePin({ kind: 'utility', data: util })}
+                    style={{
+                      position: 'absolute',
+                      left: `${pos.dx - 12}px`,
+                      top: `${pos.dy - 12}px`,
+                      background: meta.hex,
+                    }}
+                    className="w-[24px] h-[24px] rounded-lg text-white font-bold text-[10px] border-2 border-[#FCF8EF] shadow-md flex items-center justify-center z-10 hover:scale-110 transition"
+                    aria-label={util.name_en}
+                  >
+                    {glyph}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pointer-events-none absolute bottom-1.5 end-2 z-10 rounded-full bg-[#FCF8EF]/80 px-2 py-0.5 text-[9px] font-medium text-[#5C4B32]">
+              © OpenStreetMap contributors
             </div>
           </div>
         )}
@@ -346,6 +558,26 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
         <div className="pointer-events-none absolute top-3 start-3 z-10 glass-tile rounded-full px-2.5 py-1 text-[10.5px] font-bold text-[#3D311E]">
           {townPois.length} {lang === 'ar' ? 'معلم' : 'spots'} · {townUtilities.length}{' '}
           {lang === 'ar' ? 'خدمة' : 'utilities'}
+        </div>
+
+        {/* Compact Zoom +/- Controls (bottom-start) */}
+        <div className="absolute bottom-9 start-3 z-10 flex flex-col gap-1">
+          <button
+            type="button"
+            onClick={() => handleZoom(1)}
+            className="glass-panel w-8 h-8 rounded-full flex items-center justify-center text-[#3C311F] active:scale-95"
+            aria-label="Zoom in"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleZoom(-1)}
+            className="glass-panel w-8 h-8 rounded-full flex items-center justify-center text-[#3C311F] active:scale-95"
+            aria-label="Zoom out"
+          >
+            <Minus className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Floating Recentre Button (Page 7 bottom-right, clear of OSM attribution) */}
@@ -415,7 +647,9 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#274B87] mb-0.5">
                   {activePin.data.utility_type === 'ADNOC Fuel' && <Fuel className="w-3.5 h-3.5" />}
                   {activePin.data.utility_type === 'Tyre Inflation Bay' && <Wrench className="w-3.5 h-3.5" />}
-                  {activePin.data.utility_type === 'SEHA Hospital' && <HeartPulse className="w-3.5 h-3.5 text-[#C62828]" />}
+                  {activePin.data.utility_type === 'SEHA Hospital' && (
+                    <HeartPulse className="w-3.5 h-3.5 text-[#C62828]" />
+                  )}
                   {(activePin.data.utility_type === 'Police Station' ||
                     activePin.data.utility_type === 'Civil Defence') && <Shield className="w-3.5 h-3.5" />}
                   <span>

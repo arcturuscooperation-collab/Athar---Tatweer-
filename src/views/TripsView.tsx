@@ -98,7 +98,9 @@ export const TripsView: React.FC = () => {
   const travellersEn = `${adults} ${adults === 1 ? 'adult' : 'adults'}${
     children > 0 ? `, ${children} ${children === 1 ? 'child' : 'children'}` : ''
   }`;
-  const travellersAr = `${adults} بالغين${children > 0 ? `، ${children} طفل` : ''}`;
+  const travellersAr = `${adults} ${adults === 1 ? 'بالغ' : 'بالغين'}${
+    children > 0 ? `، ${children} ${children === 1 ? 'طفل' : 'أطفال'}` : ''
+  }`;
 
   const confirmTrip = (transport: TransitRoute | null, stay: TransitRoute | null) => {
     const tr = transport || travelOptions[0];
@@ -332,32 +334,87 @@ export const TripsView: React.FC = () => {
                 <ChevronRight className={`w-4 h-4 text-[#7D6C52] ${isRtl ? 'rotate-180' : ''}`} />
               </button>
 
-              <div className="glass-tile rounded-[16px] px-3 py-2 flex items-center gap-2.5">
-                <Users className="w-4 h-4 text-[#8B6628] shrink-0" />
-                <div className="flex-1">
-                  <div className="text-[10px] text-[#7A6A52]">{copy.trips.travellers}</div>
-                  <div className="text-[13px] font-bold text-[#312615]">
-                    {lang === 'ar' ? travellersAr : travellersEn}
+              <div className="glass-tile rounded-[16px] px-3 py-2.5 space-y-2">
+                <div className="flex items-center gap-2.5">
+                  <Users className="w-4 h-4 text-[#8B6628] shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[10px] text-[#7A6A52]">{copy.trips.travellers}</div>
+                    <div id="trips-travellers-summary" className="text-[13px] font-bold text-[#312615]">
+                      {lang === 'ar' ? travellersAr : travellersEn}
+                    </div>
                   </div>
+                  <span className="rounded-full bg-[#F5DBA0]/85 px-2.5 py-0.5 text-[11px] font-extrabold text-[#473414]">
+                    {totalTravellers}
+                  </span>
                 </div>
-                <div className="flex items-center gap-1.5 bg-white/70 rounded-full p-0.5 border border-white/80">
-                  <button
-                    type="button"
-                    onClick={() => setAdults((a) => Math.max(1, a - 1))}
-                    className="w-6 h-6 rounded-full flex items-center justify-center text-[#4C3E2A] hover:bg-white"
-                    aria-label="Decrease travellers"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <span className="text-xs font-extrabold px-1 text-[#312615]">{totalTravellers}</span>
-                  <button
-                    type="button"
-                    onClick={() => setChildren((c) => Math.min(6, c + 1))}
-                    className="w-6 h-6 rounded-full flex items-center justify-center text-[#4C3E2A] hover:bg-white"
-                    aria-label="Increase travellers"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
+
+                {/* Separate Adults & Children Steppers */}
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#5B4728]/10">
+                  <div className="flex items-center justify-between bg-white/55 rounded-full px-2.5 py-1 border border-white/80">
+                    <span className="text-[11px] font-semibold text-[#4A3C26]">
+                      {lang === 'ar' ? 'بالغ' : 'Adults'}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        id="trips-adults-dec"
+                        type="button"
+                        onClick={() => setAdults((a) => Math.max(1, a - 1))}
+                        disabled={adults <= 1}
+                        className="w-6 h-6 rounded-full bg-white/85 flex items-center justify-center text-[#4C3E2A] disabled:opacity-40 active:scale-95"
+                        aria-label="Decrease adults"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <span
+                        id="trips-adults-count"
+                        className="text-xs font-extrabold w-4 text-center text-[#312615] tabular-nums"
+                      >
+                        {adults}
+                      </span>
+                      <button
+                        id="trips-adults-inc"
+                        type="button"
+                        onClick={() => setAdults((a) => Math.min(12, a + 1))}
+                        className="w-6 h-6 rounded-full bg-white/85 flex items-center justify-center text-[#4C3E2A] active:scale-95"
+                        aria-label="Increase adults"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between bg-white/55 rounded-full px-2.5 py-1 border border-white/80">
+                    <span className="text-[11px] font-semibold text-[#4A3C26]">
+                      {lang === 'ar' ? 'أطفال' : 'Children'}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        id="trips-children-dec"
+                        type="button"
+                        onClick={() => setChildren((c) => Math.max(0, c - 1))}
+                        disabled={children <= 0}
+                        className="w-6 h-6 rounded-full bg-white/85 flex items-center justify-center text-[#4C3E2A] disabled:opacity-40 active:scale-95"
+                        aria-label="Decrease children"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <span
+                        id="trips-children-count"
+                        className="text-xs font-extrabold w-4 text-center text-[#312615] tabular-nums"
+                      >
+                        {children}
+                      </span>
+                      <button
+                        id="trips-children-inc"
+                        type="button"
+                        onClick={() => setChildren((c) => Math.min(10, c + 1))}
+                        className="w-6 h-6 rounded-full bg-white/85 flex items-center justify-center text-[#4C3E2A] active:scale-95"
+                        aria-label="Increase children"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

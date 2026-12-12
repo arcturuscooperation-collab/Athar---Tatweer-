@@ -614,7 +614,7 @@ export async function fetchLiveUaeTownPlaces(
       Boolean(historic) ||
       ['attraction', 'museum', 'viewpoint'].includes(tourism)
     ) {
-      if (existingPoiNames.has(norm) || osmPois.length >= 26) continue;
+      if (existingPoiNames.has(norm) || osmPois.length >= 48) continue;
       existingPoiNames.add(norm);
 
       const isFood = amenity === 'restaurant';
@@ -753,14 +753,22 @@ export async function fetchLiveUaeTownPlaces(
     }
   }
 
-  // If Overpass is unreachable/offline/rate-limited, automatically populate verified emirate fallback records
+  // Ensure every UAE town/emirate always has rich landmarks, multiple restaurants/cafes, souqs, stays & utilities
   const fallback = EMIRATE_FALLBACKS[town];
   if (fallback) {
-    if (osmPois.length === 0) {
-      fallback.pois.forEach((p) => {
-        if (!existingPoiNames.has(normalizeName(p.name_en))) osmPois.push(p);
-      });
-    }
+    const existingFoodCount =
+      supabaseLayer.pois.filter(
+        (p) => p.town === town && (p.category === 'Food' || p.category === 'Cafe')
+      ).length + osmPois.filter((p) => p.category === 'Food' || p.category === 'Cafe').length;
+
+    fallback.pois.forEach((p) => {
+      const isDining = p.category === 'Food' || p.category === 'Cafe';
+      if ((osmPois.length === 0 || (isDining && existingFoodCount < 6)) && !existingPoiNames.has(normalizeName(p.name_en))) {
+        existingPoiNames.add(normalizeName(p.name_en));
+        osmPois.push(p);
+      }
+    });
+
     if (osmStores.length === 0) {
       fallback.stores.forEach((s) => {
         if (!existingStoreNames.has(normalizeName(s.name_en))) {

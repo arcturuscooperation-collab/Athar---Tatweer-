@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bookmark, ChevronDown, Globe, MapPin } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TOWN_COORDS, UAE_TOWNS } from '../data/dataset';
@@ -10,7 +10,7 @@ interface AtharBrandHeaderProps {
   showTownPicker?: boolean;
 }
 
-export const AtharDuneMark: React.FC<{ className?: string }> = ({ className = 'w-16 h-6' }) => (
+export const AtharDuneMark: React.FC<{ className?: string }> = ({ className = 'w-24 h-8' }) => (
   <svg viewBox="0 0 140 42" fill="none" className={className} aria-hidden="true">
     <defs>
       <linearGradient id="athar-dune-grad" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -22,15 +22,15 @@ export const AtharDuneMark: React.FC<{ className?: string }> = ({ className = 'w
     <path
       d="M8 34 C36 27, 52 8, 70 8 C88 8, 105 26, 132 34"
       stroke="url(#athar-dune-grad)"
-      strokeWidth="3.2"
+      strokeWidth="3.4"
       strokeLinecap="round"
     />
     <path
       d="M36 35 C55 30, 68 18, 84 18 C99 18, 113 28, 130 34"
       stroke="#C99438"
-      strokeWidth="2.1"
+      strokeWidth="2.3"
       strokeLinecap="round"
-      opacity="0.82"
+      opacity="0.85"
     />
   </svg>
 );
@@ -43,29 +43,61 @@ export const AtharBrandHeader: React.FC<AtharBrandHeaderProps> = ({
   const { lang, toggleLang, town, setTown, savedItems, setSavedDrawerOpen } = useApp();
   const copy = getCopy(lang);
   const [townOpen, setTownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
+
+  // Close town dropdown when clicking/tapping anywhere outside or pressing Escape
+  useEffect(() => {
+    if (!townOpen) return;
+
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setTownOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTownOpen(false);
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown, { passive: true });
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [townOpen]);
 
   const currentMeta = TOWN_COORDS[town];
   const currentTownLabel = lang === 'ar' ? currentMeta.label_ar : currentMeta.label_en;
 
   return (
-    <header className="relative z-30 px-4 pt-3 pb-2">
+    <header className="relative z-30 px-4 pt-3 pb-2.5">
       {/* Top utility row: 9-UAE-town selector + Language RTL toggle + Saved drawer trigger */}
       <div className="flex items-center justify-between gap-2 mb-1">
         {showTownPicker ? (
-          <div className="relative">
+          <div ref={dropdownRef} className="relative">
             <button
               id="town-selector-btn"
               type="button"
               onClick={() => setTownOpen((o) => !o)}
+              aria-expanded={townOpen}
               className="glass-tile flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-[#3C3120] transition active:scale-95"
               aria-label="Select UAE town or emirate"
             >
               <MapPin className="w-3.5 h-3.5 text-[#9C6E27]" />
               <span>{currentTownLabel}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-[#7A684C]" />
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-[#7A684C] transition-transform duration-150 ${
+                  townOpen ? 'rotate-180' : ''
+                }`}
+              />
             </button>
             {townOpen && (
-              <div className="absolute start-0 mt-1.5 w-48 max-h-72 overflow-y-auto no-scrollbar glass-panel rounded-2xl p-1.5 z-50 shadow-xl">
+              <div
+                id="town-dropdown-menu"
+                className="absolute start-0 mt-1.5 w-48 max-h-72 overflow-y-auto no-scrollbar glass-panel rounded-2xl p-1.5 z-50 shadow-xl"
+              >
                 {UAE_TOWNS.map((t) => (
                   <button
                     key={t.id}
@@ -121,22 +153,24 @@ export const AtharBrandHeader: React.FC<AtharBrandHeaderProps> = ({
         </div>
       </div>
 
-      {/* Centered Athar Crest + Wordmark matching PDF Pages 4-20 */}
-      <div className={`flex flex-col items-center text-center ${compact ? '-mt-2' : '-mt-1'}`}>
-        <AtharDuneMark className={compact ? 'w-14 h-5' : 'w-16 h-6'} />
+      {/* Centered Athar Crest + Wordmark (increased size for stronger brand presence) */}
+      <div className={`flex flex-col items-center text-center ${compact ? '-mt-1' : 'mt-0.5'}`}>
+        <AtharDuneMark className={compact ? 'w-20 h-6' : 'w-28 h-9'} />
         <div
-          className={`font-normal text-[#3B3120] leading-none mt-0.5 ${
+          className={`font-medium text-[#3B3120] leading-none mt-1 ${
             lang === 'ar'
-              ? 'text-xl font-bold tracking-normal'
+              ? compact
+                ? 'text-2xl font-bold tracking-normal'
+                : 'text-[28px] font-bold tracking-normal'
               : compact
-                ? 'text-[19px] tracking-[0.34em] ps-[0.34em]'
-                : 'text-[22px] tracking-[0.36em] ps-[0.36em]'
+                ? 'text-[23px] tracking-[0.34em] ps-[0.34em]'
+                : 'text-[28px] tracking-[0.38em] ps-[0.38em]'
           }`}
         >
           {copy.brand}
         </div>
         {!compact && (
-          <p className="text-[11px] text-[#6B5D47] mt-1 font-medium">
+          <p className="text-[11.5px] text-[#6B5D47] mt-1.5 font-medium">
             {subtitleMode === 'tagline' ? copy.tagline : copy.motto}
           </p>
         )}
