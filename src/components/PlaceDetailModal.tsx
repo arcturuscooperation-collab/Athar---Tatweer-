@@ -318,7 +318,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
             )}
 
             <div className="flex flex-wrap items-center gap-1.5 mt-2">
-              <DataSourcePill source={isGoogleBacked ? 'google_places' : poi.data_source} lang={lang} />
+              <DataSourcePill source={isGoogleBacked ? 'google_places' : poi.data_source} lang={lang} fetchedAt={poi.fetched_at} bundled={poi.from_bundled_snapshot} />
               <span className="glass-tile rounded-full px-2.5 py-1 text-[11.5px] font-semibold text-[#453823]">
                 {lang === 'ar' ? poi.cuisine_ar || poi.category_ar : poi.cuisine_en || poi.category}
               </span>

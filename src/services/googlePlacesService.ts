@@ -1,5 +1,7 @@
 import { haversineKm, TOWN_COORDS } from '../data/dataset';
 import staticGoogleSnapshotJson from '../data/googlePlacesSnapshot.json';
+import { newestTimestamp } from '../lib/freshness';
+import { curateRecord, looksLikeEmergencyHospital } from './placeCuration';
 import { IMAGES } from '../data/images';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from '../lib/supabase';
 import type {
@@ -45,6 +47,10 @@ export interface GoogleTownBundle {
   totalCount: number;
   provider: 'google_places_api' | 'serpapi_google_maps' | 'hybrid_google' | null;
   fetchedAt: number;
+  /** Newest `fetched_at` among the records: when Google was actually queried (not when the app loaded it). */
+  dataFetchedAt?: string | null;
+  /** True when every record came from the snapshot built into the app. */
+  isBundledSnapshot?: boolean;
 }
 
 export interface GooglePlaceLiveDetails {
@@ -99,6 +105,8 @@ interface RawCachedGoogleRecord {
   wheelchair_accessible?: boolean | null;
   provider?: 'google_places_api' | 'serpapi_google_maps' | 'hybrid_google';
   fetched_at?: string;
+  /** True for records read from the snapshot built into the app: never labelled "Live", however recent. */
+  bundled_snapshot?: boolean;
 }
 
 interface StaticSnapshotPayload {
@@ -284,8 +292,15 @@ function mapPriceLevel(level?: string): string | null {
   }
 }
 
+// Prefix a description with the real emirate when a place sits outside its town's emirate
+function withArea(area: string | undefined, text: string): string {
+  return area ? `${area} · ${text}` : text;
+}
+
 function tierLabel(tier: VehicleTier): { en: string; ar: string } {
   switch (tier) {
+    case 0:
+      return { en: 'Road access not yet surveyed', ar: 'لم يتم مسح الطريق بعد' };
     case 1:
       return { en: 'Tier 1: Normal Sedan', ar: 'المستوى 1: سيارة صالون عادية' };
     case 2:
@@ -356,8 +371,12 @@ function hydrateGoogleRecords(
 
   let bundleProvider: GoogleTownBundle['provider'] = null;
 
-  for (const rec of records) {
-    if (!rec.name_en || !Number.isFinite(rec.lat) || !Number.isFinite(rec.lng)) continue;
+  for (const rawRec of records) {
+    if (!rawRec.name_en || !Number.isFinite(rawRec.lat) || !Number.isFinite(rawRec.lng)) continue;
+    const curated = curateRecord(rawRec, town);
+    if (!curated) continue;
+    const rec = curated.record;
+    const area = curated.areaLabel;
 
     if (rec.provider === 'hybrid_google') {
       bundleProvider = 'hybrid_google';
@@ -428,15 +447,17 @@ function hydrateGoogleRecords(
               : uType === 'Civil Defence'
                 ? '997'
                 : null,
-        open_24h: /24 hours/i.test(hoursLabel) || uType === 'SEHA Hospital',
+        open_24h:
+          /24 hours/i.test(hoursLabel) ||
+          (uType === 'SEHA Hospital' && looksLikeEmergencyHospital(`${rec.name_en} ${rec.name_ar || ''}`)),
         hours_en: hoursLabel,
         hours_ar: /24 hours/i.test(hoursLabel) ? 'مفتوح 24 ساعة' : hoursLabel,
         has_tyre_air: uType === 'ADNOC Fuel' || uType === 'Tyre Inflation Bay',
         has_ev_charger: /adnoc/i.test(rec.name_en),
-        has_trauma_er: uType === 'SEHA Hospital',
-        notes_en: 'Verified utility data from Google Places.',
-        notes_ar: 'بيانات مرفق موثّقة من Google Places.',
-        vehicle_tier: meta?.vehicle_tier || 1,
+        has_trauma_er: uType === 'SEHA Hospital' && looksLikeEmergencyHospital(`${rec.name_en} ${rec.name_ar || ''}`),
+        notes_en: 'Utility listing from Google Maps.',
+        notes_ar: 'بيانات المرفق من خرائط Google.',
+        vehicle_tier: meta?.vehicle_tier ?? 0,
       });
       continue;
     }
@@ -478,8 +499,8 @@ function hydrateGoogleRecords(
         price_unit_ar: 'تحقق من السعر المباشر',
         wheelchair_accessible: Boolean(rec.wheelchair_accessible ?? !isCamp),
         no_4x4_required: !isCamp,
-        stay_category_en: rec.category,
-        stay_category_ar: rec.category_ar,
+        stay_category_en: area ? `${rec.category} · ${area.en}` : rec.category,
+        stay_category_ar: area ? `${rec.category_ar} · ${area.ar}` : rec.category_ar,
         rating: rec.rating != null ? Number(rec.rating) : null,
         review_count: rec.review_count || 0,
         family_friendly: true,
@@ -490,10 +511,10 @@ function hydrateGoogleRecords(
         whatsapp_number: rec.phone_number || null,
         booking_notes_en:
           rec.editorial_summary ||
-          `Verified Google listing${rec.phone_number ? ` · ${rec.phone_number}` : ''}.`,
+          `Google Maps listing${rec.phone_number ? ` · ${rec.phone_number}` : ''}.`,
         booking_notes_ar:
           rec.editorial_summary ||
-          `سجل موثّق من Google${rec.phone_number ? ` · ${rec.phone_number}` : ''}.`,
+          `سجل من خرائط Google${rec.phone_number ? ` · ${rec.phone_number}` : ''}.`,
         image_url: heroPhoto,
       });
       continue;
@@ -510,6 +531,8 @@ function hydrateGoogleRecords(
           : 'Crafts';
       stores.push({
         slug: `gp-store-${slugify(town)}-${slugify(rec.name_en)}`,
+        fetched_at: rec.fetched_at || null,
+        from_bundled_snapshot: rec.bundled_snapshot === true,
         poi_id: null,
         data_source: dataSource,
         google_place_id: rec.google_place_id,
@@ -523,16 +546,14 @@ function hydrateGoogleRecords(
         town_ar: townMeta.label_ar,
         category: storeCat,
         category_ar: rec.category_ar,
-        description_en:
-          rec.editorial_summary || addrEn,
-        description_ar:
-          rec.editorial_summary || addrAr,
+        description_en: withArea(area?.en, rec.editorial_summary || addrEn),
+        description_ar: withArea(area?.ar, rec.editorial_summary || addrAr),
         phone_number: rec.phone_number || null,
         whatsapp_number: rec.phone_number || null,
         whatsapp_prefill_en: `Hello ${rec.name_en}, I found your shop on Athar in ${town} and would like to inquire.`,
         whatsapp_prefill_ar: `مرحباً ${rec.name_ar || rec.name_en}، وجدت متجركم عبر أثر في ${townMeta.label_ar} وأود الاستفسار.`,
-        provenance_badge: meta?.provenance_badge || 'Verified',
-        crowd_status: meta?.crowd_status || 'Quiet',
+        provenance_badge: meta?.provenance_badge || 'Unconfirmed',
+        crowd_status: meta?.crowd_status || 'Unknown',
         rating: rec.rating != null ? Number(rec.rating) : null,
         review_count: rec.review_count || 0,
         hours: hoursLabel,
@@ -547,7 +568,7 @@ function hydrateGoogleRecords(
 
     // 4. EXPLORE POIS (Heritage, Forts, Museums, Oases, Viewpoints, Restaurants, Cafes)
     const isDining = rec.category === 'Food' || rec.category === 'Cafe';
-    const tier: VehicleTier = meta?.vehicle_tier || 1;
+    const tier: VehicleTier = meta?.vehicle_tier ?? 0;
     const tLabel = tierLabel(tier);
     const stepFree = meta ? meta.step_free : Boolean(rec.wheelchair_accessible);
 
@@ -562,16 +583,14 @@ function hydrateGoogleRecords(
       town_ar: townMeta.label_ar,
       category: rec.category,
       category_ar: rec.category_ar,
-      short_description_en:
-        rec.editorial_summary || addrEn,
-      short_description_ar:
-        rec.editorial_summary || addrAr,
+      short_description_en: withArea(area?.en, rec.editorial_summary || addrEn),
+      short_description_ar: withArea(area?.ar, rec.editorial_summary || addrAr),
       description_en:
         rec.editorial_summary ||
-        `${rec.name_en}${rec.formatted_address ? ` — ${rec.formatted_address}` : ''}. Authentic business details sourced directly from Google.`,
+        `${rec.name_en}${rec.formatted_address ? ` — ${rec.formatted_address}` : ''}. Details from Google Maps.`,
       description_ar:
         rec.editorial_summary ||
-        `${rec.name_ar || rec.name_en}${addrAr ? ` — ${addrAr}` : ''}. بيانات حقيقية موثّقة مباشرة من Google.`,
+        `${rec.name_ar || rec.name_en}${addrAr ? ` — ${addrAr}` : ''}. التفاصيل من خرائط Google.`,
       editorial_summary: rec.editorial_summary || null,
       address_en: addrEn,
       address_ar: addrAr,
@@ -585,15 +604,16 @@ function hydrateGoogleRecords(
       opening_hours_weekdays: weekdays,
       photo_attribution: photos[0]?.attribution || 'Google',
       fetched_at: rec.fetched_at || null,
-      provenance_badge: meta?.provenance_badge || 'Verified',
+      from_bundled_snapshot: rec.bundled_snapshot === true,
+      provenance_badge: meta?.provenance_badge || 'Unconfirmed',
       provenance_note_en:
-        meta?.provenance_note_en || 'Authentic listing & photographs sourced directly from Google.',
+        meta?.provenance_note_en || 'Listing and photos from Google Maps. Not yet checked by the Athar team.',
       provenance_note_ar:
-        meta?.provenance_note_ar || 'بيانات وصور حقيقية مباشرة من Google.',
+        meta?.provenance_note_ar || 'البيانات والصور من خرائط Google، ولم يتحقق منها فريق أثر بعد.',
       vehicle_tier: tier,
       vehicle_tier_label_en: tLabel.en,
       vehicle_tier_label_ar: tLabel.ar,
-      crowd_status: meta?.crowd_status || 'Quiet',
+      crowd_status: meta?.crowd_status || 'Unknown',
       entry_fee: isDining ? 'Menu pricing' : 'Check Google Maps',
       entry_fee_ar: isDining ? 'حسب القائمة' : 'تحقق عبر خرائط Google',
       entry_fee_aed: 0,
@@ -614,8 +634,8 @@ function hydrateGoogleRecords(
         (rec.wheelchair_accessible === true
           ? 'مدخل مهيأ للكراسي المتحركة (Google)'
           : 'غير محدد على Google'),
-      terrain_type: meta?.terrain_type || 'Paved',
-      terrain_type_ar: meta?.terrain_type_ar || 'مرصوف',
+      terrain_type: meta?.terrain_type || 'Not surveyed',
+      terrain_type_ar: meta?.terrain_type_ar || 'غير ممسوح',
       shaded_retreat: meta?.shaded_retreat ?? isDining,
       accessibility_notes_en:
         meta?.accessibility_notes_en ||
@@ -662,6 +682,8 @@ function hydrateGoogleRecords(
     totalCount: pois.length + stores.length + stays.length + utilities.length,
     provider: bundleProvider || records[0]?.provider || null,
     fetchedAt: Date.now(),
+    dataFetchedAt: newestTimestamp(records.map((r) => r.fetched_at)),
+    isBundledSnapshot: records.length > 0 && records.every((r) => r.bundled_snapshot === true),
   };
 }
 
@@ -934,7 +956,7 @@ const BUNDLED_SNAPSHOT = staticGoogleSnapshotJson as unknown as StaticSnapshotPa
 
 function readFromStaticGoogleSnapshotSync(town: Town): RawCachedGoogleRecord[] {
   const list = BUNDLED_SNAPSHOT?.towns?.[town];
-  return Array.isArray(list) ? list : [];
+  return Array.isArray(list) ? list.map((r) => ({ ...r, bundled_snapshot: true })) : [];
 }
 
 async function readFromStaticGoogleSnapshot(town: Town): Promise<RawCachedGoogleRecord[]> {
@@ -969,7 +991,11 @@ export function getSynchronousGoogleTownBundle(
  * (prefers iconic Fort/Oasis/Heritage/Resort landmarks with highest review counts — zero AI art).
  */
 export function getGoogleTownHeroPhoto(town: Town): string | null {
-  const records = readFromStaticGoogleSnapshotSync(town);
+  // Curated first, so a banner never shows an excluded place or one from another emirate
+  const records = readFromStaticGoogleSnapshotSync(town).flatMap((r) => {
+    const curated = curateRecord(r, town);
+    return curated && !curated.areaLabel ? [curated.record] : [];
+  });
   if (records.length === 0) return null;
 
   const scenic = records

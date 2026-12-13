@@ -115,6 +115,10 @@ interface AppContextValue {
   osmLoadedCount: number;
   googleLoadedCount: number;
   googleProvider: 'google_places_api' | 'serpapi_google_maps' | 'hybrid_google' | null;
+  /** When the Google data on screen was actually fetched; used to label it Live vs Saved. */
+  googleDataFetchedAt: string | null;
+  /** True when the Google data on screen is the snapshot built into the app (never "Live"). */
+  googleDataIsBundled: boolean;
   townBannerUrl: string | null;
   isOnline: boolean;
   refreshLiveData: () => Promise<void>;
@@ -649,6 +653,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     syncGoogleBundle.totalCount
   );
   const googleProvider = osmByTown[town]?.googleProvider || syncGoogleBundle.provider || null;
+  const googleDataFetchedAt =
+    osmByTown[town]?.googleDataFetchedAt ?? syncGoogleBundle.dataFetchedAt ?? null;
+  const googleDataIsBundled =
+    osmByTown[town]?.googleIsBundledSnapshot ?? syncGoogleBundle.isBundledSnapshot ?? false;
   const googleHeroPhoto = useMemo(() => getGoogleTownHeroPhoto(town), [town]);
   const townBannerUrl = googleHeroPhoto || townBanners[town] || null;
 
@@ -698,6 +706,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       osmLoadedCount,
       googleLoadedCount,
       googleProvider,
+      googleDataFetchedAt,
+      googleDataIsBundled,
       townBannerUrl,
       isOnline,
       refreshLiveData,
@@ -726,6 +736,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       osmLoadedCount,
       googleLoadedCount,
       googleProvider,
+      googleDataFetchedAt,
+      googleDataIsBundled,
       townBannerUrl,
       isOnline,
       refreshLiveData,

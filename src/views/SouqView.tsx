@@ -219,7 +219,7 @@ export const SouqView: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 mt-3">
-              <DataSourcePill source={selectedStore.data_source} lang={lang} />
+              <DataSourcePill source={selectedStore.data_source} lang={lang} fetchedAt={selectedStore.fetched_at} bundled={selectedStore.from_bundled_snapshot} />
               <OpenStatusPill openNow={selectedStore.open_now} lang={lang} />
               {selectedStore.rating != null && (
                 <span className="glass-tile rounded-full px-3 py-1 text-xs font-bold text-[#3A2E1B] inline-flex items-center gap-1">
@@ -560,7 +560,7 @@ export const SouqView: React.FC = () => {
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <DataSourcePill source={store.data_source} lang={lang} />
+                    <DataSourcePill source={store.data_source} lang={lang} fetchedAt={store.fetched_at} bundled={store.from_bundled_snapshot} />
                     {store.rating != null && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#382C19] whitespace-nowrap">
                         <Star className="w-3 h-3 fill-[#DF9F2C] text-[#DF9F2C]" />

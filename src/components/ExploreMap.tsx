@@ -54,6 +54,28 @@ function supportsWebGL(): boolean {
   }
 }
 
+interface PinBounds {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+}
+
+// Highest slippy-tile zoom (9–14) at which the bounds fit inside the map card
+function fallbackZoomForBounds(b: PinBounds, widthPx = 320, heightPx = 280): number {
+  for (let z = 14; z > 9; z--) {
+    const w = (lngToTileX(b.maxLng, z) - lngToTileX(b.minLng, z)) * 256;
+    const h = (latToTileY(b.minLat, z) - latToTileY(b.maxLat, z)) * 256;
+    if (w <= widthPx && h <= heightPx) return z;
+  }
+  return 9;
+}
+
+// Pin text for a tier: unsurveyed roads (0) show '?' rather than a tier number
+function tierPinText(tier: VehicleTier): string {
+  return tier === 0 ? '?' : `T${tier}`;
+}
+
 // Web Mercator projection helpers for pure-HTML slippy tile fallback when WebGL is disabled
 function lngToTileX(lng: number, z: number): number {
   return ((lng + 180) / 360) * Math.pow(2, z);
@@ -156,6 +178,64 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
     return utilities.filter((u) => u.town === town);
   }, [utilities, town, showUtilities]);
 
+  // Frame every pin of the current town (ignoring filters, so toggling a filter never moves the map).
+  // Pins far outside the town's search radius are left out so one remote resort can't zoom out the whole town.
+  const pinBounds = useMemo<PinBounds | null>(() => {
+    const limitKm = Math.max(25, (center.searchRadiusM / 1000) * 2.5);
+    const pts = [
+      ...pois.filter((p) => p.town === town),
+      ...utilities.filter((u) => u.town === town),
+    ].filter(
+      (p) =>
+        Number.isFinite(p.lat) &&
+        Number.isFinite(p.lng) &&
+        haversineKm(center.lat, center.lng, p.lat, p.lng) <= limitKm
+    );
+    if (pts.length < 2) return null;
+    return {
+      minLat: Math.min(...pts.map((p) => p.lat)),
+      maxLat: Math.max(...pts.map((p) => p.lat)),
+      minLng: Math.min(...pts.map((p) => p.lng)),
+      maxLng: Math.max(...pts.map((p) => p.lng)),
+    };
+  }, [pois, utilities, town, center.lat, center.lng, center.searchRadiusM]);
+
+  const [mapReady, setMapReady] = useState(false);
+  const fittedTownRef = useRef<string | null>(null);
+  const [fallbackCenter, setFallbackCenter] = useState<{ lat: number; lng: number }>(() => ({
+    lat: center.lat,
+    lng: center.lng,
+  }));
+
+  const fitToPins = (animate: boolean) => {
+    if (useHtmlFallback) {
+      if (pinBounds) {
+        setFallbackCenter({
+          lat: (pinBounds.minLat + pinBounds.maxLat) / 2,
+          lng: (pinBounds.minLng + pinBounds.maxLng) / 2,
+        });
+        setFallbackZoom(fallbackZoomForBounds(pinBounds));
+      } else {
+        setFallbackCenter({ lat: center.lat, lng: center.lng });
+        setFallbackZoom(Math.max(9, Math.min(14, Math.round(center.zoom))));
+      }
+      return;
+    }
+    const map = mapRef.current;
+    if (!map) return;
+    if (pinBounds) {
+      map.fitBounds(
+        [
+          [pinBounds.minLng, pinBounds.minLat],
+          [pinBounds.maxLng, pinBounds.maxLat],
+        ],
+        { padding: { top: 56, bottom: 40, left: 36, right: 36 }, maxZoom: 14, duration: animate ? 650 : 0 }
+      );
+    } else {
+      map.flyTo({ center: [center.lng, center.lat], zoom: center.zoom, duration: animate ? 650 : 0 });
+    }
+  };
+
   // Initialize MapLibre GL with same-origin cached/proxied UAE map tiles & smooth Carto/HTML failover
   useEffect(() => {
     if (useHtmlFallback || !containerRef.current || mapRef.current) return;
@@ -180,6 +260,7 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
 
       map.once('load', () => {
         loaded = true;
+        setMapReady(true);
         if (loadWatchdog) window.clearTimeout(loadWatchdog);
         map?.resize();
       });
@@ -232,6 +313,8 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
       markersRef.current = [];
       map?.remove();
       mapRef.current = null;
+      setMapReady(false);
+      fittedTownRef.current = null;
     };
   }, [useHtmlFallback]);
 
@@ -239,15 +322,26 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
   useEffect(() => {
     setActivePin(null);
     setPanOffset({ x: 0, y: 0 });
+    fittedTownRef.current = null;
+    setFallbackCenter({ lat: center.lat, lng: center.lng });
     setFallbackZoom(Math.max(9, Math.min(14, Math.round(center.zoom))));
-    const map = mapRef.current;
-    if (!map) return;
-    map.flyTo({
+    // Pins for the new town may still be loading; the fit effect frames them once they arrive
+    mapRef.current?.flyTo({
       center: [center.lng, center.lat],
       zoom: center.zoom,
       duration: 650,
     });
   }, [town, center.lat, center.lng, center.zoom]);
+
+  // Declared after the town-change effect on purpose: that effect resets the view, then this one frames the pins.
+  // Fit once per town, as soon as the map is ready and that town's pins have loaded
+  useEffect(() => {
+    if (fittedTownRef.current === town) return;
+    if (!useHtmlFallback && !mapReady) return;
+    if (!pinBounds) return;
+    fittedTownRef.current = town;
+    fitToPins(true);
+  }, [town, pinBounds, mapReady, useHtmlFallback]);
 
   // Sync color-coded MapLibre DOM markers for Vehicle Tiers 1-4 and ADNOC / Tyre / SEHA utilities
   useEffect(() => {
@@ -261,7 +355,6 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
       const color = TIER_COLORS[poi.vehicle_tier].hex;
       const el = document.createElement('button');
       el.type = 'button';
-      el.setAttribute('aria-label', `${poi.name_en} (Tier ${poi.vehicle_tier})`);
       el.className = 'group relative flex items-center justify-center cursor-pointer focus:outline-none';
       el.style.width = '30px';
       el.style.height = '30px';
@@ -273,7 +366,7 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
           border:2.5px solid #FCF8EF;
           box-shadow:0 4px 10px rgba(45,32,12,0.34);
           transition:transform 0.15s ease;
-        ">T${poi.vehicle_tier}</span>
+        ">${tierPinText(poi.vehicle_tier)}</span>
         ${
           poi.step_free
             ? `<span style="position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:9999px;background:#1D7A99;border:1.5px solid #fff;"></span>`
@@ -289,6 +382,8 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([poi.lng, poi.lat])
         .addTo(map);
+      // Set after construction: MapLibre replaces the element's aria-label with "Map marker"
+      el.setAttribute('aria-label', `${lang === 'ar' ? poi.name_ar : poi.name_en} (${copy.tiers[poi.vehicle_tier]})`);
       markersRef.current.push(marker);
     });
 
@@ -307,7 +402,6 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
 
       const el = document.createElement('button');
       el.type = 'button';
-      el.setAttribute('aria-label', `${util.name_en} (${util.utility_type})`);
       el.className = 'cursor-pointer focus:outline-none';
       el.style.width = '26px';
       el.style.height = '26px';
@@ -329,22 +423,16 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([util.lng, util.lat])
         .addTo(map);
+      // Set after construction: MapLibre replaces the element's aria-label with "Map marker"
+      el.setAttribute('aria-label', `${lang === 'ar' ? util.name_ar : util.name_en}`);
       markersRef.current.push(marker);
     });
-  }, [townPois, townUtilities, useHtmlFallback]);
+  }, [townPois, townUtilities, useHtmlFallback, lang]);
 
   const handleRecentre = () => {
     setActivePin(null);
     setPanOffset({ x: 0, y: 0 });
-    if (useHtmlFallback) {
-      setFallbackZoom(Math.max(9, Math.min(14, Math.round(center.zoom))));
-      return;
-    }
-    mapRef.current?.flyTo({
-      center: [center.lng, center.lat],
-      zoom: center.zoom,
-      duration: 600,
-    });
+    fitToPins(true);
   };
 
   const handleZoom = (delta: number) => {
@@ -371,8 +459,8 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
   const slippyFallback = useMemo(() => {
     if (!useHtmlFallback) return null;
     const z = fallbackZoom;
-    const cx = lngToTileX(center.lng, z);
-    const cy = latToTileY(center.lat, z);
+    const cx = lngToTileX(fallbackCenter.lng, z);
+    const cy = latToTileY(fallbackCenter.lat, z);
     const baseTx = Math.floor(cx);
     const baseTy = Math.floor(cy);
     const tiles: { tx: number; ty: number; left: number; top: number; url: string }[] = [];
@@ -394,7 +482,7 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
     });
 
     return { tiles, project };
-  }, [useHtmlFallback, fallbackZoom, center.lat, center.lng]);
+  }, [useHtmlFallback, fallbackZoom, fallbackCenter.lat, fallbackCenter.lng]);
 
   const activePinTarget = useMemo(() => {
     if (activePin?.kind === 'poi' && activePoi) {
@@ -440,7 +528,7 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
           {copy.explore.allTiers}
         </button>
 
-        {([1, 2, 3, 4] as VehicleTier[]).map((t) => (
+        {([1, 2, 3, 4, 0] as VehicleTier[]).map((t) => (
           <button
             key={t}
             type="button"
@@ -452,7 +540,7 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
             }`}
           >
             <span className={`w-2 h-2 rounded-full ${TIER_COLORS[t].dot}`} />
-            <span>T{t}</span>
+            <span>{t === 0 ? (lang === 'ar' ? 'غير ممسوح' : 'Not surveyed') : `T${t}`}</span>
           </button>
         ))}
 
@@ -592,9 +680,9 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
                       background: TIER_COLORS[poi.vehicle_tier].hex,
                     }}
                     className="w-[26px] h-[26px] rounded-full text-white font-extrabold text-[11px] border-2 border-[#FCF8EF] shadow-md flex items-center justify-center z-10 hover:scale-110 transition"
-                    aria-label={`${poi.name_en} (Tier ${poi.vehicle_tier})`}
+                    aria-label={`${lang === 'ar' ? poi.name_ar : poi.name_en} (${copy.tiers[poi.vehicle_tier]})`}
                   >
-                    T{poi.vehicle_tier}
+                    {tierPinText(poi.vehicle_tier)}
                   </button>
                 );
               })}
@@ -858,8 +946,12 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
           {lang === 'ar' ? 'T4 قافلة' : 'T4 Convoy'}
         </span>
         <span className="inline-flex items-center gap-1">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#8A857C]" />
+          {lang === 'ar' ? '؟ طريق غير ممسوح' : '? Road not surveyed'}
+        </span>
+        <span className="inline-flex items-center gap-1">
           <span className="w-2.5 h-2.5 rounded-sm bg-[#1D5FD6]" />
-          {lang === 'ar' ? 'أدنوك/إطارات/صحة' : 'ADNOC/Tyre/SEHA'}
+          {lang === 'ar' ? 'أدنوك/إطارات/مستشفى' : 'ADNOC/Tyre/Hospital'}
         </span>
       </div>
     </div>

@@ -55,7 +55,7 @@ function makePoi(
     address_en: opts?.addressEn ?? `${town}, United Arab Emirates`,
     address_ar: opts?.addressAr ?? `${townAr}، الإمارات العربية المتحدة`,
     menu: opts?.menu,
-    provenance_badge: opts?.provenance ?? 'Verified',
+    provenance_badge: opts?.provenance ?? 'Unconfirmed',
     provenance_note_en: 'Verified UAE community record (always available online and offline).',
     provenance_note_ar: 'سجل مجتمعي إماراتي موثّق (متاح دائماً مع أو بدون اتصال).',
     vehicle_tier: tier,
