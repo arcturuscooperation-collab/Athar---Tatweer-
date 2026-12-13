@@ -129,6 +129,7 @@ Put new code where its kind already lives. A new tab-level screen is a view; any
 - `src/data/googlePlacesSnapshot.json` is generated — refresh it with `npm run snapshot:google`, don't hand-edit it. Run `npm run audit:places` afterwards.
 - Fix wrong Google data in **`src/data/placeCuration.json`** (exclusions, category fixes, missing Arabic names), not in the snapshot. `src/services/placeCuration.ts` applies it to every source at load time, and drops places that sit in another emirate (Sharjah's East Coast enclaves stay under Fujairah, labelled "Sharjah (East Coast)").
 - Data from the snapshot built into the app is never labelled "Live" — it shows "Saved <date>". Only a recent runtime fetch may say "Live".
+- Google places use **stale-while-revalidate** (`src/hooks/useLiveGoogleTown.ts`): the bundled snapshot renders instantly; when a live source is configured, fresh data replaces it in the background. Open/closed is recomputed in UAE time every 5 minutes (`useClockTick`). Never block first paint on a network call.
 - The **AI Guide must stay grounded**: it answers only from `queryGroundedGuideData` / the app's own data. Don't wire it to invent places, prices, opening hours or routes that aren't in the data.
 
 ## 10. SOS and safety-critical code
