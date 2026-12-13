@@ -16,7 +16,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { googleMapsUrl, whatsappUrl } from '../data/dataset';
+import { googleMapsDirectionsUrl, whatsappUrl } from '../data/dataset';
 import { IMAGES } from '../data/images';
 import { getCopy } from '../i18n/translations';
 import {
@@ -71,6 +71,7 @@ export const SouqView: React.FC = () => {
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
+  const [visibleCount, setVisibleCount] = useState(12);
   const [selectedItemSlugs, setSelectedItemSlugs] = useState<string[]>([]);
   const [orderNote, setOrderNote] = useState('');
   const [waSending, setWaSending] = useState(false);
@@ -92,6 +93,11 @@ export const SouqView: React.FC = () => {
         );
       });
   }, [allStores, town, category, query]);
+
+  const displayedStores = useMemo(
+    () => (query.trim() ? stores : stores.slice(0, visibleCount)),
+    [stores, query, visibleCount]
+  );
 
   // =========================================================================
   // STORE DETAIL SCREEN (Page 15 — Menu + WhatsApp Cloud API Order Dispatch)
@@ -238,7 +244,7 @@ export const SouqView: React.FC = () => {
             <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#5E6D35]">
               <span>{copy.souq.zeroCommission}</span>
               <a
-                href={selectedStore.google_maps_url || googleMapsUrl(selectedStore.lat, selectedStore.lng)}
+                href={googleMapsDirectionsUrl(selectedStore.lat, selectedStore.lng)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-[#8E6524] underline underline-offset-2 shrink-0"
@@ -447,7 +453,7 @@ export const SouqView: React.FC = () => {
               </>
             ) : (
               <a
-                href={selectedStore.google_maps_url || googleMapsUrl(selectedStore.lat, selectedStore.lng)}
+                href={selectedStore.google_maps_url || googleMapsDirectionsUrl(selectedStore.lat, selectedStore.lng)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="gold-pill w-full rounded-full py-3 px-4 text-xs font-bold flex items-center justify-center gap-2"
@@ -507,7 +513,10 @@ export const SouqView: React.FC = () => {
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setCategory(c.id)}
+                  onClick={() => {
+                    setCategory(c.id);
+                    setVisibleCount(12);
+                  }}
                   className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                     active ? 'gold-pill font-bold' : 'glass-tile text-[#4D3F2A]'
                   }`}
@@ -521,7 +530,7 @@ export const SouqView: React.FC = () => {
 
         {/* Store Cards matching Page 14 — fixed thumbnail dimensions for zero layout shift or flicker */}
         <div className="space-y-3">
-          {stores.map((store) => (
+          {displayedStores.map((store) => (
             <div
               key={store.slug}
               onClick={() => {
@@ -574,7 +583,6 @@ export const SouqView: React.FC = () => {
                 <img
                   src={store.image_url}
                   alt={lang === 'ar' ? store.name_ar : store.name_en}
-                  referrerPolicy="no-referrer"
                   loading="lazy"
                   onError={(e) => {
                     e.currentTarget.src = IMAGES.crafts;
@@ -587,6 +595,21 @@ export const SouqView: React.FC = () => {
               </div>
             </div>
           ))}
+
+          {!query.trim() && displayedStores.length < stores.length && (
+            <button
+              id="souq-load-more"
+              type="button"
+              onClick={() => setVisibleCount((prev) => prev + 12)}
+              className="glass-panel w-full rounded-full py-2.5 px-4 text-xs font-bold text-[#3B2E1A] flex items-center justify-center gap-1.5 active:scale-95"
+            >
+              <span>
+                {lang === 'ar'
+                  ? `عرض المزيد من متاجر السوق (${stores.length - displayedStores.length} متجر)`
+                  : `Show more UAE Souq stores (${stores.length - displayedStores.length} more)`}
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </div>

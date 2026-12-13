@@ -91,7 +91,11 @@ export async function enrichPoisWithWikimediaPhotos(pois: Poi[]): Promise<Poi[]>
     if (poi.data_source === 'google_places' || poi.data_source === 'serpapi_google_maps') {
       continue;
     }
-    if (poi.photos && poi.photos.length > 0 && poi.photos[0].url.startsWith('http')) {
+    if (
+      poi.photos &&
+      poi.photos.length > 0 &&
+      (poi.photos[0].url.startsWith('http') || poi.photos[0].url.startsWith('./google-media/'))
+    ) {
       continue;
     }
     const title = resolveWikipediaTitle(poi);

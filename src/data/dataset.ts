@@ -596,6 +596,23 @@ export function googleMapsUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(5)},${lng.toFixed(5)}`;
 }
 
+export function googleMapsDirectionsUrl(
+  destLat: number,
+  destLng: number,
+  originLat?: number | null,
+  originLng?: number | null
+): string {
+  const params = new URLSearchParams({
+    api: '1',
+    destination: `${destLat.toFixed(6)},${destLng.toFixed(6)}`,
+    travelmode: 'driving',
+  });
+  if (originLat != null && originLng != null && Number.isFinite(originLat) && Number.isFinite(originLng)) {
+    params.set('origin', `${originLat.toFixed(6)},${originLng.toFixed(6)}`);
+  }
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}
+
 export function whatsappUrl(phone: string, text: string): string {
   const digits = phone.replace(/[^0-9]/g, '');
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;

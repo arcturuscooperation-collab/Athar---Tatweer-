@@ -1,4 +1,4 @@
-const CACHE_NAME = 'athar-pwa-v4';
+const CACHE_NAME = 'athar-pwa-v5';
 const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {

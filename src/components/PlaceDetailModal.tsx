@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   Clock,
+  Copy,
   ExternalLink,
   Globe,
   Heart,
@@ -21,7 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { googleMapsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
+import { googleMapsDirectionsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
 import { IMAGES } from '../data/images';
 import { getCopy } from '../i18n/translations';
 import {
@@ -63,6 +64,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
   const [selectedDishIndices, setSelectedDishIndices] = useState<number[]>([]);
   const [waSending, setWaSending] = useState(false);
   const [waResult, setWaResult] = useState<WhatsAppDispatchResult | null>(null);
+  const [copiedDirections, setCopiedDirections] = useState(false);
 
   // Lazily enrich with live Google Place Details (photos, menu photos, open_now, weekly hours, reviews)
   useEffect(() => {
@@ -562,7 +564,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
                       className={`w-full text-start rounded-[14px] px-2.5 py-2 flex items-center justify-between gap-2 transition ${
                         active
                           ? 'glass-card-highlight ring-1 ring-[#D4972F]'
-                          : 'glass-tile hover:bg-white/80'
+                          : 'glass-tile hover:brightness-95'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
@@ -737,18 +739,41 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
           </div>
 
           {/* Action Buttons matching Page 6 */}
-          <div className="grid grid-cols-2 gap-2.5 mt-3.5">
+          <div className="flex items-center gap-2 mt-3.5">
             <a
               id="place-detail-directions"
-              href={displayMapsUrl || googleMapsUrl(poi.lat, poi.lng)}
+              href={googleMapsDirectionsUrl(poi.lat, poi.lng)}
               target="_blank"
               rel="noopener noreferrer"
-              className="gold-pill rounded-full py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-1.5"
+              className="gold-pill flex-1 rounded-full py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-1.5"
             >
-              <Navigation className="w-3.5 h-3.5" />
-              <span>{copy.explore.getDirections}</span>
-              <ExternalLink className="w-3 h-3 opacity-65" />
+              <Navigation className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{copy.explore.getDirections}</span>
+              <ExternalLink className="w-3 h-3 opacity-65 shrink-0" />
             </a>
+
+            <button
+              id="place-detail-copy-directions"
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(googleMapsDirectionsUrl(poi.lat, poi.lng));
+                } catch {
+                  // ignore clipboard errors
+                }
+                setCopiedDirections(true);
+                window.setTimeout(() => setCopiedDirections(false), 2000);
+              }}
+              title={lang === 'ar' ? 'نسخ رابط Google Maps' : 'Copy Google Maps route link'}
+              className="glass-tile w-10 h-10 rounded-full flex items-center justify-center text-[#3D311E] shrink-0 active:scale-95"
+              aria-label="Copy Google Maps link"
+            >
+              {copiedDirections ? (
+                <Check className="w-4 h-4 text-[#3F6B28]" />
+              ) : (
+                <Copy className="w-4 h-4 text-[#8E6524]" />
+              )}
+            </button>
 
             <button
               id="place-detail-ask-athar"
@@ -760,9 +785,9 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
                     : `Tell me about ${poi.name_en} in ${poi.town}, vehicle access, and tips for visiting`
                 )
               }
-              className="glass-tile rounded-full py-2.5 px-3 text-xs font-bold text-[#3D311E] flex items-center justify-center gap-1.5 active:scale-95"
+              className="glass-tile flex-1 rounded-full py-2.5 px-3 text-xs font-bold text-[#3D311E] flex items-center justify-center gap-1.5 active:scale-95"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#A97722]" />
+              <Sparkles className="w-3.5 h-3.5 text-[#A97722] shrink-0" />
               <span className="truncate">{copy.explore.askAtharAbout}</span>
             </button>
           </div>

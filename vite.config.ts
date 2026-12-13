@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+// @ts-expect-error Pure JS Vite plugin file (no @types/node required in tsconfig)
+import { sameOriginMapTileProxyPlugin } from './scripts/vite-tile-proxy.mjs';
 
 export default defineConfig({
   base: './',
-  plugins: [react()],
+  plugins: [react(), sameOriginMapTileProxyPlugin()],
   build: {
     rollupOptions: {
       output: {
@@ -28,8 +30,5 @@ export default defineConfig({
     port: 8080,
     strictPort: true,
     allowedHosts: true,
-    headers: {
-      'Cache-Control': 'no-cache',
-    },
   },
 });

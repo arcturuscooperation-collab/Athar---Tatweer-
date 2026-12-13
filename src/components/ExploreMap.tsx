@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import {
   Accessibility,
+  Check,
+  Copy,
   Crosshair,
   Droplets,
   ExternalLink,
@@ -19,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { googleMapsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
+import { googleMapsDirectionsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
 import { getCopy } from '../i18n/translations';
 import {
   CrowdPill,
@@ -61,11 +63,15 @@ function latToTileY(lat: number, z: number): number {
   return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * Math.pow(2, z);
 }
 
-const OSM_TILE_URLS = ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'];
-const CARTO_OSM_TILE_URLS = [
-  'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-  'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-  'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+function getSameOriginTileTemplate(): string {
+  if (typeof window === 'undefined') return './map-tiles/{z}/{x}/{y}.jpg';
+  return new URL('./map-tiles/{z}/{x}/{y}.jpg', window.location.href)
+    .href.replace(/%7B/gi, '{')
+    .replace(/%7D/gi, '}');
+}
+
+const ESRI_STREET_TILE_URLS = [
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
 ];
 
 function buildRasterStyle(tiles: string[], attribution: string): maplibregl.StyleSpecification {
@@ -94,9 +100,9 @@ function buildRasterStyle(tiles: string[], attribution: string): maplibregl.Styl
         minzoom: 0,
         maxzoom: 19,
         paint: {
-          'raster-saturation': -0.14,
-          'raster-brightness-min': 0.03,
-          'raster-contrast': -0.04,
+          'raster-saturation': -0.1,
+          'raster-brightness-min': 0.02,
+          'raster-contrast': -0.02,
         },
       },
     ],
@@ -127,7 +133,9 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
   const [activePin, setActivePin] = useState<SelectedPin | null>(null);
   const [useHtmlFallback, setUseHtmlFallback] = useState(() => !supportsWebGL());
   const [fallbackZoom, setFallbackZoom] = useState(() => Math.round(center.zoom));
-  const [fallbackProvider, setFallbackProvider] = useState<'osm' | 'carto'>('osm');
+  const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragStartRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const [copiedRoute, setCopiedRoute] = useState(false);
 
   const activePoi = useMemo(() => {
     if (!activePin || activePin.kind !== 'poi') return null;
@@ -148,43 +156,52 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
     return utilities.filter((u) => u.town === town);
   }, [utilities, town, showUtilities]);
 
-  // Initialize MapLibre GL with OpenStreetMap raster tiles, automatic Carto OSM failover & ResizeObserver
+  // Initialize MapLibre GL with same-origin cached/proxied UAE map tiles & smooth Carto/HTML failover
   useEffect(() => {
     if (useHtmlFallback || !containerRef.current || mapRef.current) return;
 
     let map: maplibregl.Map | null = null;
-    let osmErrors = 0;
+    let localErrors = 0;
     let switchedToCarto = false;
     let cartoErrors = 0;
 
+    let loaded = false;
+    let loadWatchdog: number | null = null;
+
     try {
+      const localTemplate = getSameOriginTileTemplate();
       map = new maplibregl.Map({
         container: containerRef.current,
-        style: buildRasterStyle(OSM_TILE_URLS, '© OpenStreetMap contributors'),
+        style: buildRasterStyle([localTemplate], '© Esri · UAE Street Map'),
         center: [center.lng, center.lat],
         zoom: center.zoom,
         attributionControl: { compact: true },
       });
 
       map.once('load', () => {
+        loaded = true;
+        if (loadWatchdog) window.clearTimeout(loadWatchdog);
         map?.resize();
       });
 
+      loadWatchdog = window.setTimeout(() => {
+        if (!loaded) {
+          setUseHtmlFallback(true);
+        }
+      }, 3500);
+
       map.on('error', (evt) => {
         const msg = String((evt as { error?: { message?: string } })?.error?.message || '');
-        if (/webgl|context/i.test(msg)) {
+        if (/webgl|context|worker/i.test(msg)) {
           setUseHtmlFallback(true);
           return;
         }
-        // Automatic failover if tile.openstreetmap.org blocks CORS/Referer in an iframe preview
         if (!switchedToCarto) {
-          osmErrors += 1;
-          if (osmErrors >= 2 && map) {
+          localErrors += 1;
+          if (localErrors >= 3 && map) {
             switchedToCarto = true;
             try {
-              map.setStyle(
-                buildRasterStyle(CARTO_OSM_TILE_URLS, '© OpenStreetMap · CARTO')
-              );
+              map.setStyle(buildRasterStyle(ESRI_STREET_TILE_URLS, '© Esri · UAE Street Map'));
             } catch {
               setUseHtmlFallback(true);
             }
@@ -209,6 +226,7 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
     if (containerRef.current) ro.observe(containerRef.current);
 
     return () => {
+      if (loadWatchdog) window.clearTimeout(loadWatchdog);
       ro.disconnect();
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
@@ -220,6 +238,7 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
   // Fly to selected town when town changes
   useEffect(() => {
     setActivePin(null);
+    setPanOffset({ x: 0, y: 0 });
     setFallbackZoom(Math.max(9, Math.min(14, Math.round(center.zoom))));
     const map = mapRef.current;
     if (!map) return;
@@ -316,6 +335,7 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
 
   const handleRecentre = () => {
     setActivePin(null);
+    setPanOffset({ x: 0, y: 0 });
     if (useHtmlFallback) {
       setFallbackZoom(Math.max(9, Math.min(14, Math.round(center.zoom))));
       return;
@@ -329,7 +349,7 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
 
   const handleZoom = (delta: number) => {
     if (useHtmlFallback) {
-      setFallbackZoom((z) => Math.max(8, Math.min(15, z + delta)));
+      setFallbackZoom((z) => Math.max(9, Math.min(14, z + delta)));
       return;
     }
     const map = mapRef.current;
@@ -337,7 +357,17 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
     map.easeTo({ zoom: map.getZoom() + delta, duration: 250 });
   };
 
-  // Precompute HTML slippy-tile grid & projected pins for WebGL-free fallback
+  const handleCopyDirections = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // ignore clipboard errors
+    }
+    setCopiedRoute(true);
+    window.setTimeout(() => setCopiedRoute(false), 2000);
+  };
+
+  // Precompute HTML slippy-tile 5x5 grid using SAME-ORIGIN real UAE tiles (never blocked by CSP!)
   const slippyFallback = useMemo(() => {
     if (!useHtmlFallback) return null;
     const z = fallbackZoom;
@@ -347,16 +377,13 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
     const baseTy = Math.floor(cy);
     const tiles: { tx: number; ty: number; left: number; top: number; url: string }[] = [];
 
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -2; dy <= 2; dy++) {
         const tx = baseTx + dx;
         const ty = baseTy + dy;
         const left = (tx - cx) * 256;
         const top = (ty - cy) * 256;
-        const url =
-          fallbackProvider === 'osm'
-            ? `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`
-            : `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${tx}/${ty}.png`;
+        const url = `./map-tiles/${z}/${tx}/${ty}.jpg`;
         tiles.push({ tx, ty, left, top, url });
       }
     }
@@ -367,7 +394,23 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
     });
 
     return { tiles, project };
-  }, [useHtmlFallback, fallbackZoom, center.lat, center.lng, fallbackProvider]);
+  }, [useHtmlFallback, fallbackZoom, center.lat, center.lng]);
+
+  const activePinTarget = useMemo(() => {
+    if (activePin?.kind === 'poi' && activePoi) {
+      return { lat: activePoi.lat, lng: activePoi.lng };
+    }
+    if (activePin?.kind === 'utility') {
+      return { lat: activePin.data.lat, lng: activePin.data.lng };
+    }
+    return null;
+  }, [activePin, activePoi]);
+
+  const activeRouteSvg = useMemo(() => {
+    if (!slippyFallback || !activePinTarget) return null;
+    const target = slippyFallback.project(activePinTarget.lat, activePinTarget.lng);
+    return { x1: 0, y1: 0, x2: target.dx, y2: target.dy };
+  }, [slippyFallback, activePinTarget]);
 
   return (
     <div className="space-y-2.5">
@@ -432,11 +475,32 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
         {!useHtmlFallback ? (
           <div ref={containerRef} className="w-full h-full" />
         ) : (
-          /* Pure HTML/CSS OpenStreetMap Slippy-Tile Map (works even without WebGL!) */
-          <div className="relative w-full h-full overflow-hidden bg-[#EAE0CC]">
-            {/* Warm sand topographic fallback pattern behind tiles */}
+          /* Pure HTML/CSS Same-Origin UAE Street & Desert Map (works in every browser/iframe without WebGL!) */
+          <div
+            className="relative w-full h-full overflow-hidden bg-[#EAE0CC] touch-none cursor-grab active:cursor-grabbing select-none"
+            onPointerDown={(e) => {
+              if ((e.target as HTMLElement).closest('button, a')) return;
+              dragStartRef.current = { x: e.clientX, y: e.clientY, px: panOffset.x, py: panOffset.y };
+            }}
+            onPointerMove={(e) => {
+              if (!dragStartRef.current) return;
+              const dx = e.clientX - dragStartRef.current.x;
+              const dy = e.clientY - dragStartRef.current.y;
+              setPanOffset({
+                x: Math.max(-220, Math.min(220, dragStartRef.current.px + dx)),
+                y: Math.max(-220, Math.min(220, dragStartRef.current.py + dy)),
+              });
+            }}
+            onPointerUp={() => {
+              dragStartRef.current = null;
+            }}
+            onPointerLeave={() => {
+              dragStartRef.current = null;
+            }}
+          >
+            {/* Warm sand topographic backing behind tiles */}
             <div
-              className="absolute inset-0 opacity-35"
+              className="absolute inset-0 opacity-30"
               style={{
                 backgroundImage:
                   'radial-gradient(#B59560 1px, transparent 1px), linear-gradient(135deg, #F3E9D4 0%, #E3D2B2 100%)',
@@ -444,16 +508,25 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
               }}
             />
 
-            {/* Rendered 3x3 OSM raster tiles centered on the selected town */}
-            <div className="absolute left-1/2 top-1/2">
+            {/* Rendered 5x5 same-origin Carto Voyager UAE raster tiles */}
+            <div
+              className="absolute left-1/2 top-1/2"
+              style={{ transform: `translate3d(${panOffset.x}px, ${panOffset.y}px, 0)` }}
+            >
               {slippyFallback?.tiles.map((tile) => (
                 <img
-                  key={`${fallbackProvider}-${tile.tx}-${tile.ty}`}
+                  key={`${fallbackZoom}-${tile.tx}-${tile.ty}`}
                   src={tile.url}
                   alt=""
                   draggable={false}
-                  onError={() => {
-                    if (fallbackProvider === 'osm') setFallbackProvider('carto');
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (!img.dataset.esriFallback) {
+                      img.dataset.esriFallback = '1';
+                      img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${fallbackZoom}/${tile.ty}/${tile.tx}`;
+                      return;
+                    }
+                    img.style.visibility = 'hidden';
                   }}
                   style={{
                     position: 'absolute',
@@ -462,15 +535,51 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
                     width: '256px',
                     height: '256px',
                     maxWidth: 'none',
-                    filter: 'saturate(0.86) contrast(0.96)',
+                    filter: 'saturate(0.88) contrast(0.97)',
                   }}
                 />
               ))}
 
+              {/* In-app Route Line when a pin is selected */}
+              {activeRouteSvg && (
+                <svg
+                  className="pointer-events-none overflow-visible"
+                  style={{ position: 'absolute', left: 0, top: 0, width: 1, height: 1, zIndex: 9 }}
+                >
+                  <line
+                    x1={activeRouteSvg.x1}
+                    y1={activeRouteSvg.y1}
+                    x2={activeRouteSvg.x2}
+                    y2={activeRouteSvg.y2}
+                    stroke="#2B1E0D"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeOpacity="0.35"
+                  />
+                  <line
+                    x1={activeRouteSvg.x1}
+                    y1={activeRouteSvg.y1}
+                    x2={activeRouteSvg.x2}
+                    y2={activeRouteSvg.y2}
+                    stroke="#E2A434"
+                    strokeWidth="3.5"
+                    strokeDasharray="6 5"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              )}
+
+              {/* Town Center / Origin Marker */}
+              <div
+                style={{ position: 'absolute', left: '-7px', top: '-7px', zIndex: 9 }}
+                className="w-3.5 h-3.5 rounded-full bg-[#1D5FD6] border-2 border-white shadow-md"
+                title={center.label_en}
+              />
+
               {/* Projected Color-Coded Vehicle Tier 1-4 Pins */}
               {townPois.map((poi) => {
                 const pos = slippyFallback?.project(poi.lat, poi.lng);
-                if (!pos || Math.abs(pos.dx) > 220 || Math.abs(pos.dy) > 220) return null;
+                if (!pos || Math.abs(pos.dx) > 360 || Math.abs(pos.dy) > 360) return null;
                 return (
                   <button
                     key={poi.slug}
@@ -493,7 +602,7 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
               {/* Projected Utility Pins (ADNOC / Tyre / SEHA) */}
               {townUtilities.map((util) => {
                 const pos = slippyFallback?.project(util.lat, util.lng);
-                if (!pos || Math.abs(pos.dx) > 220 || Math.abs(pos.dy) > 220) return null;
+                if (!pos || Math.abs(pos.dx) > 360 || Math.abs(pos.dy) > 360) return null;
                 const meta = UTILITY_COLORS[util.utility_type] || { hex: '#1D5FD6' };
                 const glyph =
                   util.utility_type === 'ADNOC Fuel'
@@ -523,8 +632,8 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
               })}
             </div>
 
-            <div className="pointer-events-none absolute bottom-1.5 end-2 z-10 rounded-full bg-[#FCF8EF]/80 px-2 py-0.5 text-[9px] font-medium text-[#5C4B32]">
-              © OpenStreetMap contributors
+            <div className="pointer-events-none absolute bottom-1.5 end-2 z-10 rounded-full bg-[#FCF8EF]/85 px-2 py-0.5 text-[9px] font-medium text-[#5C4B32]">
+              © Esri · UAE Street Map
             </div>
           </div>
         )}
@@ -642,9 +751,9 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
                     onToggle={() => cyclePoiCrowdStatus(activePoi.slug)}
                   />
                 </div>
-                <div className="flex items-center gap-2 mt-2.5">
+                <div className="flex items-center gap-1.5 mt-2.5">
                   <a
-                    href={activePoi.google_maps_url || googleMapsUrl(activePoi.lat, activePoi.lng)}
+                    href={googleMapsDirectionsUrl(activePoi.lat, activePoi.lng)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="gold-pill flex-1 rounded-full py-2 px-3 text-xs font-bold flex items-center justify-center gap-1.5"
@@ -653,6 +762,15 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
                     <span>{copy.explore.getDirections}</span>
                     <ExternalLink className="w-3 h-3 opacity-70" />
                   </a>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyDirections(googleMapsDirectionsUrl(activePoi.lat, activePoi.lng))}
+                    className="glass-tile rounded-full py-2 px-2.5 text-xs font-semibold text-[#3C311F] flex items-center gap-1"
+                    title={lang === 'ar' ? 'نسخ رابط خرائط Google' : 'Copy Google Maps route link'}
+                    aria-label="Copy Google Maps link"
+                  >
+                    {copiedRoute ? <Check className="w-3.5 h-3.5 text-[#4A6421]" /> : <Copy className="w-3.5 h-3.5 text-[#9C6E27]" />}
+                  </button>
                   <button
                     type="button"
                     onClick={() => setSelectedPoi(activePoi)}
@@ -689,9 +807,9 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
                   {lang === 'ar' ? activePin.data.address_ar : activePin.data.address_en} ·{' '}
                   {haversineKm(center.lat, center.lng, activePin.data.lat, activePin.data.lng).toFixed(1)} km
                 </p>
-                <div className="flex items-center gap-2 mt-2.5">
+                <div className="flex items-center gap-1.5 mt-2.5">
                   <a
-                    href={activePin.data.google_maps_url || googleMapsUrl(activePin.data.lat, activePin.data.lng)}
+                    href={googleMapsDirectionsUrl(activePin.data.lat, activePin.data.lng)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="gold-pill flex-1 rounded-full py-2 px-3 text-xs font-bold flex items-center justify-center gap-1.5"
@@ -700,9 +818,17 @@ export const ExploreMap: React.FC<ExploreMapProps> = ({ heightClass = 'h-[320px]
                     <span>{copy.explore.getDirections}</span>
                     <ExternalLink className="w-3 h-3 opacity-70" />
                   </a>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyDirections(googleMapsDirectionsUrl(activePin.data.lat, activePin.data.lng))}
+                    className="glass-tile rounded-full py-2 px-2.5 text-xs font-semibold text-[#3C311F] flex items-center"
+                    aria-label="Copy Google Maps link"
+                  >
+                    {copiedRoute ? <Check className="w-3.5 h-3.5 text-[#4A6421]" /> : <Copy className="w-3.5 h-3.5 text-[#9C6E27]" />}
+                  </button>
                   <a
                     href={`tel:${activePin.data.phone_number}`}
-                    className="glass-tile rounded-full py-2 px-3.5 text-xs font-semibold text-[#3C311F]"
+                    className="glass-tile rounded-full py-2 px-3 text-xs font-semibold text-[#3C311F]"
                   >
                     {lang === 'ar' ? 'اتصال' : 'Call'}
                   </a>

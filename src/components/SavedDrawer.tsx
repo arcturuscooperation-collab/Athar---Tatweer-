@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { googleMapsUrl, whatsappUrl } from '../data/dataset';
+import { googleMapsDirectionsUrl, whatsappUrl } from '../data/dataset';
 import { resolveImage } from '../data/images';
 import { getCopy } from '../i18n/translations';
 import { AtharDuneMark } from './AtharBrandHeader';
@@ -210,7 +210,7 @@ export const SavedDrawer: React.FC = () => {
                           </a>
                         ) : item.lat != null && item.lng != null ? (
                           <a
-                            href={googleMapsUrl(item.lat, item.lng)}
+                            href={googleMapsDirectionsUrl(item.lat, item.lng)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="gold-pill flex-1 rounded-full py-1.5 px-2.5 text-[11.5px] font-bold inline-flex items-center justify-center gap-1"
@@ -223,7 +223,7 @@ export const SavedDrawer: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => removeSavedItem(item.id)}
-                          className="glass-tile rounded-full py-1.5 px-3 text-[11.5px] font-semibold text-[#4E402B] hover:bg-white/80 active:scale-95"
+                          className="glass-tile rounded-full py-1.5 px-3 text-[11.5px] font-semibold text-[#4E402B] hover:brightness-95 active:scale-95"
                         >
                           {copy.saved.remove}
                         </button>

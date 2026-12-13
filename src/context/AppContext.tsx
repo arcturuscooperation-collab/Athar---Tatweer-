@@ -160,6 +160,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [town, setTownState] = useState<Town>(() => {
     try {
+      const qTown = new URLSearchParams(window.location.search).get('town');
+      if (qTown && VALID_TOWNS.has(qTown)) return qTown as Town;
       const saved = localStorage.getItem(TOWN_KEY);
       return saved && VALID_TOWNS.has(saved) ? (saved as Town) : 'Liwa';
     } catch {
@@ -171,8 +173,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     buildInitialWeatherMap()
   );
 
-  const [activeTab, setActiveTab] = useState<TabId>('explore');
-  const [exploreView, setExploreView] = useState<ExploreSubView>('overview');
+  const [activeTab, setActiveTab] = useState<TabId>(() => {
+    try {
+      const qTab = new URLSearchParams(window.location.search).get('tab');
+      if (qTab && ['trips', 'souq', 'explore', 'guide', 'sos'].includes(qTab)) {
+        return qTab as TabId;
+      }
+    } catch {
+      // ignore
+    }
+    return 'explore';
+  });
+  const [exploreView, setExploreView] = useState<ExploreSubView>(() => {
+    try {
+      const qView = new URLSearchParams(window.location.search).get('view');
+      if (qView && ['overview', 'weather', 'map', 'stories', 'food', 'events', 'stargazing'].includes(qView)) {
+        return qView as ExploreSubView;
+      }
+    } catch {
+      // ignore
+    }
+    return 'overview';
+  });
   const [selectedPoiSlug, setSelectedPoiSlug] = useState<string | null>(null);
   const [selectedStoreSlug, setSelectedStoreSlug] = useState<string | null>(null);
   const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
@@ -250,11 +272,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [supabaseBundle.placeMetadata]
   );
 
-  // Dynamically enrich in background without flickering loading badges when Google data is already loaded
+  // Dynamically enrich in background ONLY when a town lacks bundled Google Places data
   useEffect(() => {
     let cancelled = false;
     const hasSyncGoogle = syncGoogleBundle.totalCount > 0;
-    if (!hasSyncGoogle) setIsLoadingOsm(true);
+    if (hasSyncGoogle) {
+      setIsLoadingOsm(false);
+      return;
+    }
+
+    setIsLoadingOsm(true);
 
     void fetchWikimediaTownBanner(town).then((url) => {
       if (!cancelled && url) {

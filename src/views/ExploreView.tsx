@@ -36,7 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { googleMapsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
+import { googleMapsDirectionsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
 import { IMAGES } from '../data/images';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import { getCopy } from '../i18n/translations';
@@ -1056,7 +1056,7 @@ export const ExploreView: React.FC = () => {
 
                       <div className="grid grid-cols-2 gap-2 pt-0.5">
                         <a
-                          href={googleMapsUrl(currentStory.lat, currentStory.lng)}
+                          href={googleMapsDirectionsUrl(currentStory.lat, currentStory.lng)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="glass-tile rounded-full py-2 px-3 text-xs font-bold text-[#352A18] inline-flex items-center justify-center gap-1.5"

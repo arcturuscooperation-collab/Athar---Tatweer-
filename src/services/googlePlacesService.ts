@@ -14,8 +14,8 @@ import type {
   VehicleTier,
 } from '../types/athar';
 
-const GOOGLE_TOWN_CACHE_PREFIX = 'athar_gplaces_town_v4_';
-const GOOGLE_DETAIL_CACHE_PREFIX = 'athar_gplaces_detail_v4_';
+const GOOGLE_TOWN_CACHE_PREFIX = 'athar_gplaces_town_v5_';
+const GOOGLE_DETAIL_CACHE_PREFIX = 'athar_gplaces_detail_v5_';
 const GOOGLE_TOWN_TTL_MS = 30 * 60 * 1000; // 30 mins
 const GOOGLE_DETAIL_TTL_MS = 20 * 60 * 1000; // 20 mins
 
@@ -374,8 +374,15 @@ function hydrateGoogleRecords(
     const weekdays = Array.isArray(rec.weekday_descriptions_json) ? rec.weekday_descriptions_json : [];
     const heroPhoto = photos[0]?.url || fallbackImageForCategory(rec.category, rec.entity_kind);
     const dataSource = rec.provider === 'serpapi_google_maps' ? 'serpapi_google_maps' : 'google_places';
+    const canonicalMapsUrl = rec.google_place_id
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+          `${rec.name_en}, ${town}, UAE`
+        )}&query_place_id=${encodeURIComponent(rec.google_place_id)}`
+      : googleMapsPlaceSearchUrl(rec.name_en, town, rec.lat, rec.lng);
     const mapsUrl =
-      rec.google_maps_url || googleMapsPlaceSearchUrl(rec.name_en, town, rec.lat, rec.lng);
+      rec.google_maps_url && !/^https?:\/\/maps\.google\.com\/\?cid=/i.test(rec.google_maps_url)
+        ? rec.google_maps_url
+        : canonicalMapsUrl;
     const liveOpenNow = computeLiveOpenNowFromPeriods(rec.opening_periods_json, rec.open_now);
     const hoursLabel =
       pickTodayHours(weekdays) ||
@@ -997,6 +1004,32 @@ export function getAllSnapshotGoogleStores(placeMetadata: PlaceMetadata[]): Souq
   return all;
 }
 
+/** All real Google hospitals & ADNOC stations across all 9 UAE towns for nationwide live GPS SOS routing. */
+export function getAllSnapshotGoogleUtilities(placeMetadata: PlaceMetadata[]): DesertUtility[] {
+  const all: DesertUtility[] = [];
+  const towns = Object.keys(BUNDLED_SNAPSHOT?.towns || {}) as Town[];
+  for (const t of towns) {
+    const utilRecs = readFromStaticGoogleSnapshotSync(t).filter((r) => r.entity_kind === 'utility');
+    if (utilRecs.length > 0) {
+      all.push(...hydrateGoogleRecords(utilRecs, t, placeMetadata).utilities);
+    }
+  }
+  return all;
+}
+
+/** All real Google POIs across all 9 UAE towns for nationwide live GPS nearest-landmark lookup. */
+export function getAllSnapshotGooglePois(placeMetadata: PlaceMetadata[]): Poi[] {
+  const all: Poi[] = [];
+  const towns = Object.keys(BUNDLED_SNAPSHOT?.towns || {}) as Town[];
+  for (const t of towns) {
+    const poiRecs = readFromStaticGoogleSnapshotSync(t).filter((r) => r.entity_kind === 'poi');
+    if (poiRecs.length > 0) {
+      all.push(...hydrateGoogleRecords(poiRecs, t, placeMetadata).pois);
+    }
+  }
+  return all;
+}
+
 async function findSnapshotRecordForPoi(poi: Poi): Promise<RawCachedGoogleRecord | null> {
   const list = readFromStaticGoogleSnapshotSync(poi.town);
   if (list.length === 0) return null;
@@ -1172,7 +1205,10 @@ export async function fetchGooglePlaceDetails(poi: Poi): Promise<GooglePlaceLive
       name_ar: rec.name_ar || null,
       phone_number: rec.phone_number || null,
       website_url: rec.website_url || null,
-      google_maps_url: rec.google_maps_url || poi.google_maps_url || null,
+      google_maps_url:
+        rec.google_maps_url && !/^https?:\/\/maps\.google\.com\/\?cid=/i.test(rec.google_maps_url)
+          ? rec.google_maps_url
+          : poi.google_maps_url || googleMapsPlaceSearchUrl(rec.name_en, rec.town, rec.lat, rec.lng),
       menu_url: rec.menu_url || null,
       open_now: computeLiveOpenNowFromPeriods(rec.opening_periods_json, rec.open_now),
       weekday_descriptions: weekdays,
