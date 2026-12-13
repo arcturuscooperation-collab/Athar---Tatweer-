@@ -162,6 +162,11 @@ function isEdgeFunctionEnabled(): boolean {
   return flag === 'true' && Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 }
 
+/** True when a live Google source (Edge Function, direct key or Supabase cache) is configured. */
+export function isGoogleLiveBackendConfigured(): boolean {
+  return getGooglePlacesMode() !== 'google_snapshot';
+}
+
 function isSupabaseCacheExplicitlyEnabled(): boolean {
   const flag = (import.meta.env.VITE_GOOGLE_PLACES_USE_SUPABASE_CACHE as string | undefined)?.trim();
   return flag === 'true' && Boolean(supabase);
@@ -1142,10 +1147,14 @@ export async function fetchGooglePlacesForTown(
   }
 
   if (records.length > 0) {
-    try {
-      localStorage.setItem(cacheKey, JSON.stringify({ records, fetchedAt: Date.now() }));
-    } catch {
-      // ignore quota errors
+    // Only cache fetched data: the bundled snapshot is always available, and caching it would
+    // block live retries for the whole TTL after one failed fetch
+    if (!records.every((r) => r.bundled_snapshot === true)) {
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({ records, fetchedAt: Date.now() }));
+      } catch {
+        // ignore quota errors
+      }
     }
     return hydrateGoogleRecords(records, town, placeMetadata);
   }
@@ -1221,6 +1230,8 @@ export async function fetchGooglePlaceDetails(poi: Poi): Promise<GooglePlaceLive
   // Option B: Direct Google Places API (New) Details for local testing
   const apiKey = online ? getDirectGoogleApiKey() : null;
   if (!apiKey || !poi.google_place_id) {
+    // A place that arrived from a live fetch already has fresher data than the snapshot: don't overwrite it
+    if (poi.from_bundled_snapshot === false) return null;
     // Option C: Resolve authentic details & live UAE-time open_now from the Google snapshot
     const rec = await findSnapshotRecordForPoi(poi);
     if (!rec) return null;
