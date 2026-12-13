@@ -417,11 +417,20 @@ export const GuideView: React.FC = () => {
 
         <div className="relative flex-1 flex flex-col justify-between">
           <div className="relative px-4 pt-2 pb-4 text-center athar-fade-up">
-            <Sparkles className="w-7 h-7 text-[#C49033] mx-auto mb-1 stroke-[1.5]" />
-            <h1 className="text-[30px] font-extrabold text-[#312615] tracking-tight leading-tight">
+            {/* Exact Page 16 4-point calligraphic golden star */}
+            <svg viewBox="0 0 36 36" fill="none" className="w-9 h-9 mx-auto mb-1.5" aria-hidden="true">
+              <path
+                d="M18 3 C18.8 12.2, 23.8 17.2, 33 18 C23.8 18.8, 18.8 23.8, 18 33 C17.2 23.8, 12.2 18.8, 3 18 C12.2 17.2, 17.2 12.2, 18 3 Z"
+                stroke="#C59234"
+                strokeWidth="1.9"
+                strokeLinejoin="round"
+                fill="rgba(247, 224, 156, 0.25)"
+              />
+            </svg>
+            <h1 className="text-[31px] font-extrabold text-[#363A1F] tracking-tight leading-tight">
               {copy.guide.howCanIHelp}
             </h1>
-            <p className="text-sm text-[#6A5A42] font-medium mt-1">
+            <p className="text-sm text-[#66604A] font-medium mt-1">
               {copy.guide.askAnythingAbout} {townLabel}.
             </p>
           </div>
@@ -448,12 +457,12 @@ export const GuideView: React.FC = () => {
                     key={prompt}
                     type="button"
                     onClick={() => void sendMessage(prompt)}
-                    className="w-full glass-panel athar-card-lift rounded-[22px] px-3.5 py-3 flex items-center gap-3 text-start hover:bg-white/80"
+                    className="w-full glass-panel athar-card-lift rounded-[24px] px-3.5 py-3 flex items-center gap-3 text-start hover:bg-white/80"
                   >
-                    <span className="w-10 h-10 rounded-[14px] bg-[#F7E5B8]/85 border border-white/80 flex items-center justify-center text-[#5A451C] shrink-0">
-                      <Icon className="w-5 h-5 stroke-[1.75]" />
+                    <span className="w-11 h-11 rounded-[15px] bg-gradient-to-br from-[#FFF9E4] via-[#F9E6B2] to-[#F0CE7E] border border-white/90 shadow-[0_4px_12px_rgba(222,176,74,0.3)] flex items-center justify-center text-[#3B3E22] shrink-0">
+                      <Icon className="w-5 h-5 stroke-[1.6]" />
                     </span>
-                    <span className="flex-1 text-[14px] font-semibold text-[#312615] leading-snug">
+                    <span className="flex-1 text-[14.5px] font-semibold text-[#312615] leading-snug">
                       {prompt}
                     </span>
                     <ChevronRight className={`w-4 h-4 text-[#7D6C52] shrink-0 ${isRtl ? 'rotate-180' : ''}`} />
@@ -578,21 +587,30 @@ export const GuideView: React.FC = () => {
 
                 <p className="text-[13px] text-[#3F3320] leading-relaxed">{msg.text}</p>
 
-                {/* Structured Morning / Midday / Afternoon / Sunset Timeline Card */}
+                {/* Structured Morning / Midday / Afternoon / Sunset Timeline Card matching Page 13 */}
                 {msg.itinerary && msg.itinerary.length > 0 && (
                   <div className="glass-tile rounded-[22px] p-2.5 space-y-2 relative">
+                    {/* Continuous vertical golden timeline rail connecting nodes (Page 13) */}
+                    {msg.itinerary.length > 1 && (
+                      <div
+                        aria-hidden="true"
+                        className="absolute start-[17px] top-9 bottom-9 w-[1.5px] bg-gradient-to-b from-[#C8963A] via-[#C8963A]/60 to-[#C8963A]/35 pointer-events-none"
+                      />
+                    )}
                     {msg.itinerary.map((stop, idx) => (
                       <div
                         key={`${msg.id}-${idx}`}
                         onClick={() => stop.poi && setSelectedPoi(stop.poi)}
-                        className="flex items-center gap-2.5 p-1.5 rounded-[16px] hover:bg-white/45 transition cursor-pointer"
+                        className="relative flex items-center gap-2.5 p-1.5 rounded-[16px] hover:bg-white/45 transition cursor-pointer"
                       >
-                        <div className="flex flex-col items-center self-stretch justify-center w-4 shrink-0">
-                          <span
-                            className={`w-3 h-3 rounded-full border-2 border-[#B38735] ${
-                              idx === 0 ? 'bg-[#C9922F]' : 'bg-[#FCF8EF]'
-                            }`}
-                          />
+                        <div className="relative z-10 flex flex-col items-center self-stretch justify-center w-4 shrink-0">
+                          {idx === 0 ? (
+                            <span className="w-3.5 h-3.5 rounded-full border-2 border-[#B38735] bg-[#FCF8EF] flex items-center justify-center shadow-sm">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#B38735]" />
+                            </span>
+                          ) : (
+                            <span className="w-3 h-3 rounded-full border-[1.8px] border-[#B38735] bg-[#FCF8EF]" />
+                          )}
                         </div>
 
                         <div className="w-16 h-14 rounded-[12px] overflow-hidden shrink-0 border border-white/80 shadow-sm">

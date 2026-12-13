@@ -10,27 +10,30 @@ interface AtharBrandHeaderProps {
   showTownPicker?: boolean;
 }
 
-export const AtharDuneMark: React.FC<{ className?: string }> = ({ className = 'w-24 h-8' }) => (
-  <svg viewBox="0 0 140 42" fill="none" className={className} aria-hidden="true">
+export const AtharDuneMark: React.FC<{ className?: string }> = ({ className = 'w-28 h-9' }) => (
+  <svg viewBox="0 0 180 46" fill="none" className={className} aria-hidden="true">
     <defs>
-      <linearGradient id="athar-dune-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stopColor="#E4BA62" />
-        <stop offset="50%" stopColor="#C28A2B" />
-        <stop offset="100%" stopColor="#E8C06B" />
+      <linearGradient id="athar-dune-main" x1="10" y1="36" x2="168" y2="30" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#D7A74E" />
+        <stop offset="46%" stopColor="#B8832C" />
+        <stop offset="76%" stopColor="#D4A147" />
+        <stop offset="100%" stopColor="#C18D35" />
+      </linearGradient>
+      <linearGradient id="athar-dune-sub" x1="56" y1="38" x2="170" y2="36" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#C79642" stopOpacity="0.55" />
+        <stop offset="48%" stopColor="#AE7B29" stopOpacity="0.95" />
+        <stop offset="100%" stopColor="#CCA04E" stopOpacity="0.6" />
       </linearGradient>
     </defs>
+    {/* Primary sculpted golden dune crest tapering to fine calligraphic tips (exact PDF logo) */}
     <path
-      d="M8 34 C36 27, 52 8, 70 8 C88 8, 105 26, 132 34"
-      stroke="url(#athar-dune-grad)"
-      strokeWidth="3.4"
-      strokeLinecap="round"
+      d="M8 38 C38 30, 62 7, 86 7 C110 7, 134 29, 172 37 C138 32, 110 13.5, 86 13.5 C63 13.5, 40 31.5, 8 38 Z"
+      fill="url(#athar-dune-main)"
     />
+    {/* Secondary nested right-offset dune ridge tapering cleanly underneath */}
     <path
-      d="M36 35 C55 30, 68 18, 84 18 C99 18, 113 28, 130 34"
-      stroke="#CFA043"
-      strokeWidth="2.3"
-      strokeLinecap="round"
-      opacity="0.88"
+      d="M54 39 C78 33, 94 20.5, 112 20.5 C128 20.5, 144 31, 170 37.5 C144 33.5, 127 24.5, 112 24.5 C95 24.5, 79 34, 54 39 Z"
+      fill="url(#athar-dune-sub)"
     />
   </svg>
 );
@@ -168,24 +171,24 @@ export const AtharBrandHeader: React.FC<AtharBrandHeaderProps> = ({
         </div>
       </div>
 
-      {/* Centered Athar Crest + Wordmark (increased size for stronger brand presence) */}
+      {/* Centered Athar Crest + Wordmark matching exact PDF typography & olive-charcoal tone */}
       <div className={`flex flex-col items-center text-center ${compact ? '-mt-0.5' : 'mt-1'}`}>
         <AtharDuneMark className={compact ? 'w-20 h-6' : 'w-28 h-9'} />
         <div
-          className={`font-medium text-[#3B3120] leading-none mt-1 ${
+          className={`text-[#363A1F] leading-none mt-1 ${
             lang === 'ar'
               ? compact
                 ? 'text-2xl font-bold tracking-normal'
                 : 'text-[28px] font-bold tracking-normal'
               : compact
-                ? 'text-[23px] tracking-[0.34em] ps-[0.34em]'
-                : 'text-[28px] tracking-[0.38em] ps-[0.38em]'
+                ? 'text-[23px] font-normal tracking-[0.36em] ps-[0.36em]'
+                : 'text-[28px] font-normal tracking-[0.4em] ps-[0.4em]'
           }`}
         >
           {copy.brand}
         </div>
         {!compact && (
-          <p className="text-[11.5px] text-[#6B5D47] mt-1.5 font-medium">
+          <p className="text-[11.5px] text-[#66604A] mt-1.5 font-medium">
             {subtitleMode === 'tagline' ? copy.tagline : copy.motto}
           </p>
         )}

@@ -1,17 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FBF5E9"/>
-      <stop offset="100%" stop-color="#E6D2B1"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="180" y2="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAF4E8" />
+      <stop offset="100%" stop-color="#EBDCC0" />
     </linearGradient>
-    <linearGradient id="dune" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#DFB153"/>
-      <stop offset="50%" stop-color="#BC8629"/>
-      <stop offset="100%" stop-color="#E5B95D"/>
+    <linearGradient id="duneMain" x1="18" y1="106" x2="162" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D7A74E" />
+      <stop offset="48%" stop-color="#B8832C" />
+      <stop offset="100%" stop-color="#D4A147" />
+    </linearGradient>
+    <linearGradient id="duneSub" x1="58" y1="108" x2="160" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C79642" stop-opacity="0.55" />
+      <stop offset="50%" stop-color="#AE7B29" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#CCA04E" stop-opacity="0.6" />
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <path d="M96 250 C170 220, 212 162, 256 162 C300 162, 344 218, 416 248" fill="none" stroke="url(#dune)" stroke-width="18" stroke-linecap="round"/>
-  <path d="M168 252 C214 236, 250 198, 294 198 C332 198, 368 228, 412 248" fill="none" stroke="#C89438" stroke-width="11" stroke-linecap="round" opacity="0.8"/>
-  <text x="256" y="346" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="68" font-weight="400" letter-spacing="22" fill="#3E3422">ATHAR</text>
+  <rect width="180" height="180" rx="40" fill="url(#bg)" />
+  <path d="M16 108 C44 100, 66 78, 88 78 C110 78, 132 99, 164 107 C134 102, 110 84.5, 88 84.5 C67 84.5, 46 101.5, 16 108 Z" fill="url(#duneMain)" />
+  <path d="M58 109 C80 103, 95 91.5, 111 91.5 C126 91.5, 140 101, 162 107.5 C140 103.5, 125 95.5, 111 95.5 C96 95.5, 81 104, 58 109 Z" fill="url(#duneSub)" />
 </svg>

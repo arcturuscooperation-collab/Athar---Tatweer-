@@ -134,8 +134,10 @@ export const ExploreView: React.FC = () => {
   }, [pois, town, podOnly, crowdFilter, searchQuery, origin.lat, origin.lng]);
 
   const heritageStories = useMemo(() => {
-    const list = pois.filter((p) => p.town === town && p.is_heritage_story);
-    return list.length > 0 ? list : pois.filter((p) => p.is_heritage_story);
+    const local = pois.filter((p) => p.town === town && p.is_heritage_story);
+    const others = pois.filter((p) => p.town !== town && p.is_heritage_story);
+    if (local.length >= 3) return local;
+    return [...local, ...others.slice(0, Math.max(0, 4 - local.length))];
   }, [pois, town]);
 
   const foodSpots = useMemo(() => {
@@ -469,7 +471,7 @@ export const ExploreView: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <div className="text-[48px] font-bold leading-none text-[#3C3825] mt-1 tracking-tight">
+                    <div className="text-[52px] font-bold leading-none text-[#3A4021] mt-1 tracking-tight">
                       {weather.tempC}°
                     </div>
                     <p className="text-xs text-[#6E604A] font-medium mt-1">
@@ -478,10 +480,17 @@ export const ExploreView: React.FC = () => {
                     </p>
                   </div>
 
-                  {/* Glowing Sun Orb matching Page 4 with subtle breathing desert warmth */}
-                  <div className="relative w-16 h-16 mt-1 flex items-center justify-center">
-                    <div className="absolute inset-0 rounded-full bg-[#F5C656]/55 blur-xl sun-aura-pulse" />
-                    <div className="relative w-14 h-14 rounded-full bg-gradient-to-br from-[#FFF2B8] via-[#F7CA5E] to-[#E29A2B] shadow-[0_8px_22px_rgba(226,154,43,0.48)]" />
+                  {/* Exact Page 4 3D Sunlit Sphere with soft golden halo */}
+                  <div className="relative w-[74px] h-[74px] mt-0.5 flex items-center justify-center">
+                    <div className="absolute inset-0 rounded-full bg-[#F7CA56]/55 blur-xl sun-aura-pulse" />
+                    <div
+                      className="relative w-16 h-16 rounded-full border border-[#FFF8D8]/75"
+                      style={{
+                        background:
+                          'radial-gradient(circle at 34% 28%, #FFF9D8 0%, #FCE08B 38%, #F4BA46 76%, #E59824 100%)',
+                        boxShadow: '0 8px 28px rgba(236, 174, 48, 0.55), inset 0 2px 6px rgba(255,255,255,0.8)',
+                      }}
+                    />
                   </div>
                 </div>
 
@@ -592,7 +601,9 @@ export const ExploreView: React.FC = () => {
                     <div
                       key={`${h.label_en}-${idx}`}
                       className={`rounded-[14px] py-2 flex flex-col items-center gap-1 ${
-                        idx === 0 ? 'bg-[#F5DCA0]/65 shadow-inner' : ''
+                        idx === 0
+                          ? 'bg-gradient-to-b from-[#FCF1CE]/90 via-[#F5DA92]/75 to-[#ECC568]/65 border border-white/80 shadow-[0_4px_12px_rgba(222,174,64,0.28)]'
+                          : ''
                       }`}
                     >
                       <span className="text-[10px] font-semibold text-[#5B4D37]">
@@ -875,8 +886,44 @@ export const ExploreView: React.FC = () => {
               <p className="text-xs text-[#6B5B44] font-medium mt-0.5">{copy.explore.rootsSub}</p>
             </div>
 
-            <div className="relative">
-              <div className="glass-panel rounded-[28px] overflow-hidden p-2.5">
+            <div className="relative overflow-hidden -mx-4 px-7 py-1">
+              {/* Peeking left & right sibling story cards matching Page 12 */}
+              {heritageStories.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous story preview"
+                    onClick={() => {
+                      setExpandedStory(false);
+                      setStoryIdx((i) => (i - 1 + heritageStories.length) % heritageStories.length);
+                    }}
+                    className="block absolute start-0 top-7 bottom-14 w-8 rounded-e-[24px] overflow-hidden opacity-75 border border-white/80 shadow-md"
+                  >
+                    <img
+                      src={heritageStories[(storyIdx - 1 + heritageStories.length) % heritageStories.length].image_url}
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next story preview"
+                    onClick={() => {
+                      setExpandedStory(false);
+                      setStoryIdx((i) => (i + 1) % heritageStories.length);
+                    }}
+                    className="block absolute end-0 top-7 bottom-14 w-8 rounded-s-[24px] overflow-hidden opacity-75 border border-white/80 shadow-md"
+                  >
+                    <img
+                      src={heritageStories[(storyIdx + 1) % heritageStories.length].image_url}
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                </>
+              )}
+
+              <div className="relative z-10 glass-panel rounded-[28px] overflow-hidden p-2.5">
                 <div className="relative h-[300px] rounded-[22px] overflow-hidden">
                   <img
                     src={currentStory.image_url}

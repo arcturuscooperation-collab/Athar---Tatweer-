@@ -25,9 +25,9 @@ export const BottomNav: React.FC = () => {
   return (
     <nav
       aria-label="Primary navigation"
-      className="fixed bottom-3 inset-x-0 z-40 flex justify-center px-3 pointer-events-none"
+      className="fixed bottom-3 inset-x-0 z-40 flex justify-center px-3.5 pointer-events-none"
     >
-      <div className="pointer-events-auto w-full max-w-[404px] bottom-nav-glass rounded-[30px] px-2 py-1.5 grid grid-cols-5 items-center gap-1">
+      <div className="pointer-events-auto w-full max-w-[402px] bottom-nav-glass rounded-full px-2 py-1.5 grid grid-cols-5 items-center gap-1">
         {items.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -39,18 +39,18 @@ export const BottomNav: React.FC = () => {
               id={`nav-tab-${item.id}`}
               type="button"
               onClick={() => handleSelect(item.id)}
-              className={`relative flex flex-col items-center justify-center rounded-[22px] py-2 transition-all duration-200 ${
+              className={`relative flex flex-col items-center justify-center rounded-full py-2 px-1 transition-all duration-200 ${
                 isActive
                   ? isSos
-                    ? 'bg-gradient-to-b from-[#C72B23] via-[#A11B15] to-[#7D110C] text-white shadow-[0_6px_18px_-4px_rgba(148,20,14,0.62)] border border-[#EE7A70]/45'
-                    : 'bg-gradient-to-b from-[#FAE7B4] via-[#EFC972] to-[#DFA844] text-[#332714] shadow-[0_6px_18px_-4px_rgba(196,138,38,0.5)]'
+                    ? 'bg-[radial-gradient(circle_at_50%_36%,#D03028_0%,#9E1812_58%,#730C08_100%)] text-white shadow-[0_6px_18px_-3px_rgba(148,20,14,0.65),inset_0_1.5px_2px_rgba(255,212,206,0.45)] border border-[#F08880]/45'
+                    : 'bg-[radial-gradient(circle_at_50%_36%,#FDF4D4_0%,#F3D27E_56%,#E3AC44_100%)] text-[#2E3219] shadow-[0_6px_18px_-3px_rgba(218,166,62,0.58),inset_0_1.5px_2px_rgba(255,255,255,0.92)] border border-white/85'
                   : isSos
-                    ? 'sos-accent-text text-[#941A15] hover:bg-white/40'
-                    : 'text-[#4D412E] hover:bg-white/40'
+                    ? 'sos-accent-text text-[#941A15] hover:bg-white/35'
+                    : 'text-[#3D4026] hover:bg-white/35'
               }`}
               aria-current={isActive ? 'page' : undefined}
             >
-              <Icon className={`w-[20px] h-[20px] ${isActive ? 'stroke-[2.2]' : 'stroke-[1.75]'}`} />
+              <Icon className={`w-[20px] h-[20px] ${isActive ? 'stroke-[2]' : 'stroke-[1.6]'}`} />
               <span className={`text-[10.5px] mt-0.5 leading-tight ${isActive ? 'font-bold' : 'font-medium'}`}>
                 {item.label}
               </span>

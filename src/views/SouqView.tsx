@@ -336,27 +336,29 @@ export const SouqView: React.FC = () => {
               className="w-full glass-tile rounded-full px-3.5 py-2 text-xs text-[#352B1D] placeholder:text-[#86765C] focus:outline-none"
             />
 
-            <button
-              id="souq-whatsapp-order-btn"
-              type="button"
-              disabled={waSending}
-              onClick={() => void handleSendOrderViaApi()}
-              className="whatsapp-olive-pill w-full rounded-full py-3.5 px-5 text-[14.5px] font-bold flex items-center justify-center gap-2.5 disabled:opacity-70"
-            >
-              {waSending ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <MessageCircle className="w-5 h-5" />
-              )}
-              <span>
-                {apiLive
-                  ? lang === 'ar'
-                    ? 'أرسل الطلب عبر WhatsApp API'
-                    : 'Send Order via WhatsApp API'
-                  : copy.souq.chatWhatsappOrder}
-                {chosenItems.length > 0 ? ` · AED ${totalAed}` : ''}
-              </span>
-            </button>
+            <div className="glass-tile rounded-full p-1">
+              <button
+                id="souq-whatsapp-order-btn"
+                type="button"
+                disabled={waSending}
+                onClick={() => void handleSendOrderViaApi()}
+                className="whatsapp-olive-pill w-full rounded-full py-3.5 px-5 text-[14.5px] font-bold flex items-center justify-center gap-2.5 disabled:opacity-70"
+              >
+                {waSending ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <MessageCircle className="w-5 h-5" />
+                )}
+                <span>
+                  {apiLive
+                    ? lang === 'ar'
+                      ? 'أرسل الطلب عبر WhatsApp API'
+                      : 'Send Order via WhatsApp API'
+                    : copy.souq.chatWhatsappOrder}
+                  {chosenItems.length > 0 ? ` · AED ${totalAed}` : ''}
+                </span>
+              </button>
+            </div>
 
             {waResult && (
               <div
