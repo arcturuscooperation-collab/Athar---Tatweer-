@@ -42,7 +42,14 @@ import { useVoiceInput } from '../hooks/useVoiceInput';
 import { getCopy } from '../i18n/translations';
 import { computeSafeExitCountdown, formatUaeGstTime } from '../services/weatherService';
 import { AtharBrandHeader } from '../components/AtharBrandHeader';
-import { CrowdPill, PodPill, ProvenancePill, VehicleTierPill } from '../components/Badges';
+import {
+  CrowdPill,
+  DataSourcePill,
+  OpenStatusPill,
+  PodPill,
+  ProvenancePill,
+  VehicleTierPill,
+} from '../components/Badges';
 import { ExploreMap } from '../components/ExploreMap';
 import type { CrowdStatus } from '../types/athar';
 
@@ -65,6 +72,8 @@ export const ExploreView: React.FC = () => {
     dataSource,
     isLoadingOsm,
     osmLoadedCount,
+    googleLoadedCount,
+    townBannerUrl,
     cyclePoiCrowdStatus,
   } = useApp();
   const copy = getCopy(lang);
@@ -102,7 +111,7 @@ export const ExploreView: React.FC = () => {
   const uaeLocalTime = useMemo(() => formatUaeGstTime(nowMs, lang), [nowMs, lang]);
 
   const townLabel = lang === 'ar' ? origin.label_ar : origin.label_en;
-  const heroImage =
+  const fallbackHeroImage =
     town === 'Liwa'
       ? IMAGES.dunes
       : town === 'Dubai' || town === 'Abu Dhabi'
@@ -110,6 +119,7 @@ export const ExploreView: React.FC = () => {
         : town === 'Sharjah'
           ? IMAGES.palace
           : IMAGES.fort;
+  const heroImage = townBannerUrl || fallbackHeroImage;
 
   const townPois = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -402,6 +412,9 @@ export const ExploreView: React.FC = () => {
                 <img
                   src={heroImage}
                   alt={townLabel}
+                  onError={(e) => {
+                    e.currentTarget.src = fallbackHeroImage;
+                  }}
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-transparent to-[#F4EAD8]" />
@@ -413,7 +426,7 @@ export const ExploreView: React.FC = () => {
                       className={`w-1.5 h-1.5 rounded-full ${
                         isLoadingOsm
                           ? 'bg-[#D69628] animate-pulse'
-                          : dataSource === 'supabase'
+                          : googleLoadedCount > 0 || dataSource === 'supabase'
                             ? 'bg-[#4E8A35]'
                             : 'bg-[#D69628]'
                       }`}
@@ -423,17 +436,21 @@ export const ExploreView: React.FC = () => {
                         ? lang === 'ar'
                           ? 'جارٍ مزامنة البيانات...'
                           : 'Syncing UAE Live...'
-                        : osmLoadedCount > 0
+                        : googleLoadedCount > 0
                           ? lang === 'ar'
-                            ? 'مباشر · الإمارات'
-                            : 'Live · UAE Telemetry'
-                          : dataSource === 'supabase'
+                            ? `مباشر · Google (${googleLoadedCount})`
+                            : `Live · Google (${googleLoadedCount})`
+                          : osmLoadedCount > 0
                             ? lang === 'ar'
-                              ? 'مباشر · Supabase'
-                              : 'Live · Supabase'
-                            : lang === 'ar'
-                              ? 'محفوظ محلياً'
-                              : 'Offline Cached'}
+                              ? 'مباشر · الإمارات'
+                              : 'Live · UAE Telemetry'
+                            : dataSource === 'supabase'
+                              ? lang === 'ar'
+                                ? 'مباشر · Supabase'
+                                : 'Live · Supabase'
+                              : lang === 'ar'
+                                ? 'محفوظ محلياً'
+                                : 'Offline Cached'}
                     </span>
                   </div>
                   <div
@@ -717,6 +734,10 @@ export const ExploreView: React.FC = () => {
                         <img
                           src={poi.image_url}
                           alt={lang === 'ar' ? poi.name_ar : poi.name_en}
+                          onError={(e) => {
+                            e.currentTarget.src =
+                              poi.category === 'Food' || poi.category === 'Cafe' ? IMAGES.courtyard : IMAGES.fort;
+                          }}
                           className="w-full h-full object-cover"
                         />
                         <button
@@ -743,6 +764,7 @@ export const ExploreView: React.FC = () => {
                           {lang === 'ar' ? poi.name_ar : poi.name_en}
                         </h3>
                         <div className="flex flex-wrap items-center gap-1">
+                          <DataSourcePill source={poi.data_source} lang={lang} />
                           <ProvenancePill badge={poi.provenance_badge} lang={lang} />
                           <CrowdPill
                             status={poi.crowd_status}
@@ -828,6 +850,8 @@ export const ExploreView: React.FC = () => {
                           <MapPin className="w-3 h-3 text-[#9B6E24]" />
                           {dist.toFixed(1)} km
                         </span>
+                        <DataSourcePill source={poi.data_source} lang={lang} />
+                        <OpenStatusPill openNow={poi.open_now} lang={lang} />
                         <ProvenancePill badge={poi.provenance_badge} lang={lang} />
                         <CrowdPill
                           status={poi.crowd_status}
@@ -843,6 +867,10 @@ export const ExploreView: React.FC = () => {
                       <img
                         src={poi.image_url}
                         alt={lang === 'ar' ? poi.name_ar : poi.name_en}
+                        onError={(e) => {
+                          e.currentTarget.src =
+                            poi.category === 'Food' || poi.category === 'Cafe' ? IMAGES.courtyard : IMAGES.fort;
+                        }}
                         className="w-full h-full object-cover"
                       />
                     </div>
@@ -1126,14 +1154,26 @@ export const ExploreView: React.FC = () => {
                           }}
                           className="w-full h-full object-cover"
                         />
-                        <span className="absolute top-2 start-2 rounded-full bg-[#687939]/92 text-white text-[9.5px] font-bold px-2 py-0.5">
-                          {copy.explore.openNow}
-                        </span>
-                        {spot.menu && spot.menu.length > 0 && (
+                        <div className="absolute top-2 start-2 flex items-center gap-1">
+                          <OpenStatusPill openNow={spot.open_now} lang={lang} />
+                          {(spot.data_source === 'google_places' || spot.data_source === 'serpapi_google_maps') &&
+                            spot.open_now == null && (
+                              <span className="rounded-full bg-[#1D593A]/90 text-white text-[9px] font-bold px-2 py-0.5">
+                                Google
+                              </span>
+                            )}
+                        </div>
+                        {spot.menu_photos && spot.menu_photos.length > 0 ? (
+                          <span className="absolute bottom-2 start-2 rounded-full bg-black/60 backdrop-blur-sm text-[#FFF5DC] text-[9px] font-bold px-2 py-0.5">
+                            {lang === 'ar'
+                              ? `صور القائمة (${spot.menu_photos.length})`
+                              : `Menu Photos · ${spot.menu_photos.length}`}
+                          </span>
+                        ) : spot.menu && spot.menu.length > 0 ? (
                           <span className="absolute bottom-2 start-2 rounded-full bg-black/55 backdrop-blur-sm text-[#FFF5DC] text-[9px] font-bold px-2 py-0.5">
                             {lang === 'ar' ? `قائمة (${spot.menu.length})` : `Menu · ${spot.menu.length}`}
                           </span>
-                        )}
+                        ) : null}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1158,16 +1198,18 @@ export const ExploreView: React.FC = () => {
                           <span className="rounded-full bg-[#E8EDDA] text-[#455622] px-2 py-0.5 text-[10px] font-semibold truncate">
                             {lang === 'ar' ? spot.cuisine_ar || spot.category_ar : spot.cuisine_en || spot.category}
                           </span>
-                          <span className="text-[10px] font-bold text-[#6C5D44]">
-                            {spot.price_level || 'AED'}
-                          </span>
+                          {spot.price_level && (
+                            <span className="text-[10px] font-bold text-[#6C5D44]">
+                              {spot.price_level}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center justify-between mt-2 text-[10.5px] text-[#5D4E38] font-semibold">
                           <span className="inline-flex items-center gap-0.5">
                             <MapPin className="w-3 h-3 text-[#9B6E24]" />
                             {dist.toFixed(1)} km
                           </span>
-                          {spot.rating && (
+                          {spot.rating != null && (
                             <span className="inline-flex items-center gap-0.5">
                               <Star className="w-3 h-3 fill-[#DE9E2D] text-[#DE9E2D]" />
                               {spot.rating.toFixed(1)}

@@ -1,7 +1,11 @@
 import { haversineKm, TOWN_COORDS } from '../data/dataset';
 import { IMAGES } from '../data/images';
 import { EMIRATE_FALLBACKS } from '../data/uaeEmirateFallbacks';
-import { fetchGooglePlacesRestaurants } from './googlePlacesService';
+import {
+  fetchGooglePlacesForTown,
+  googleMapsPlaceSearchUrl,
+} from './googlePlacesService';
+import { enrichPoisWithWikimediaPhotos } from './wikimediaPhotosService';
 import type {
   DesertUtility,
   PlaceMetadata,
@@ -42,6 +46,8 @@ export interface UaeLivePlacesResult {
   utilities: DesertUtility[];
   stays: TransitRoute[];
   osmElementCount: number;
+  googleLoadedCount: number;
+  googleProvider: 'google_places_api' | 'serpapi_google_maps' | 'hybrid_google' | null;
   fetchedAt: number;
 }
 
@@ -346,6 +352,11 @@ export async function fetchLiveUaeTownPlaces(
     // ignore
   }
 
+  const townMetadata = supabaseLayer.placeMetadata.filter((m) => m.town === town);
+
+  // Fetch live Google Places backend (Supabase cache / Edge Function / Direct API) in parallel with OSM
+  const googlePromise = fetchGooglePlacesForTown(town, townMetadata);
+
   let center = cachedCenter || { lat: townMeta.lat, lng: townMeta.lng };
   let elements: OverpassElement[] = cachedElements || [];
 
@@ -365,27 +376,39 @@ export async function fetchLiveUaeTownPlaces(
     }
   }
 
-  // Deduplication sets seeded with existing Supabase records for this town
+  const googleBundle = await googlePromise;
+
+  // Deduplication sets seeded with Google Places FIRST (primary live source) + Supabase records
   const existingPoiNames = new Set(
-    supabaseLayer.pois.filter((p) => p.town === town).map((p) => normalizeName(p.name_en))
+    [
+      ...googleBundle.pois.map((p) => normalizeName(p.name_en)),
+      ...supabaseLayer.pois.filter((p) => p.town === town).map((p) => normalizeName(p.name_en)),
+    ]
   );
   const existingUtilNames = new Set(
-    supabaseLayer.utilities.filter((u) => u.town === town).map((u) => normalizeName(u.name_en))
+    [
+      ...googleBundle.utilities.map((u) => normalizeName(u.name_en)),
+      ...supabaseLayer.utilities.filter((u) => u.town === town).map((u) => normalizeName(u.name_en)),
+    ]
   );
   const existingStoreNames = new Set(
-    supabaseLayer.stores.filter((s) => s.town === town).map((s) => normalizeName(s.name_en))
+    [
+      ...googleBundle.stores.map((s) => normalizeName(s.name_en)),
+      ...supabaseLayer.stores.filter((s) => s.town === town).map((s) => normalizeName(s.name_en)),
+    ]
   );
   const existingStayNames = new Set(
-    supabaseLayer.stays.filter((s) => s.town === town).map((s) => normalizeName(s.title_en))
+    [
+      ...googleBundle.stays.map((s) => normalizeName(s.title_en)),
+      ...supabaseLayer.stays.filter((s) => s.town === town).map((s) => normalizeName(s.title_en)),
+    ]
   );
 
-  const osmPois: Poi[] = [];
-  const osmStores: SouqStore[] = [];
+  const osmPois: Poi[] = [...googleBundle.pois];
+  const osmStores: SouqStore[] = [...googleBundle.stores];
   const osmStoreItems: SouqItem[] = [];
-  const osmUtilities: DesertUtility[] = [];
-  const osmStays: TransitRoute[] = [];
-
-  const townMetadata = supabaseLayer.placeMetadata.filter((m) => m.town === town);
+  const osmUtilities: DesertUtility[] = [...googleBundle.utilities];
+  const osmStays: TransitRoute[] = [...googleBundle.stays];
 
   for (const el of elements) {
     const tags = el.tags || {};
@@ -398,9 +421,10 @@ export async function fetchLiveUaeTownPlaces(
     if (!rawEn) continue;
 
     const norm = normalizeName(rawEn);
-    const hours = tags.opening_hours || '9:00 AM – 10:00 PM';
+    const hours = tags.opening_hours || 'Check Google Maps hours';
     const phone = sanitizePhone(tags.phone || tags['contact:phone'] || tags['contact:mobile']);
     const whatsapp = sanitizePhone(tags['contact:whatsapp'] || tags.phone || tags['contact:phone']);
+    const website = tags.website || tags['contact:website'] || null;
     const wheelchairYes = tags.wheelchair === 'yes' || tags.wheelchair === 'designated';
     const meta = findMatchingMetadata(osmId, rawEn, pt.lat, pt.lng, townMetadata);
 
@@ -422,7 +446,6 @@ export async function fetchLiveUaeTownPlaces(
       const isAdnoc = /adnoc|أدنوك/i.test(`${rawEn} ${tags.brand || ''} ${tags.operator || ''}`);
       const isSeha = /seha|صحة|hospital|مستشفى/i.test(`${rawEn} ${tags.operator || ''}`);
 
-      // Prioritize ADNOC stations for fuel, plus hospitals/police/civil defence/tyres
       if (amenity === 'fuel' && !isAdnoc && osmUtilities.filter((u) => u.utility_type === 'ADNOC Fuel').length >= 3) {
         continue;
       }
@@ -454,6 +477,8 @@ export async function fetchLiveUaeTownPlaces(
       existingUtilNames.add(norm);
       osmUtilities.push({
         slug: `osm-${el.type}-${el.id}-${slugify(rawEn)}`,
+        data_source: 'osm',
+        google_maps_url: googleMapsPlaceSearchUrl(rawEn, town, pt.lat, pt.lng),
         name_en: rawEn,
         name_ar: rawAr,
         town,
@@ -486,7 +511,7 @@ export async function fetchLiveUaeTownPlaces(
       continue;
     }
 
-    // 2. HOTELS & DESERT CAMPS -> Trips Stays
+    // 2. HOTELS & DESERT CAMPS -> Trips Stays (no synthetic ratings or fabricated nightly prices)
     if (['hotel', 'resort', 'guest_house', 'camp_site', 'chalet'].includes(tourism)) {
       if (existingStayNames.has(norm) || osmStays.length >= 8) continue;
       existingStayNames.add(norm);
@@ -495,6 +520,9 @@ export async function fetchLiveUaeTownPlaces(
       const distKm = Math.max(0.5, haversineKm(center.lat, center.lng, pt.lat, pt.lng));
       osmStays.push({
         slug: `osm-stay-${el.type}-${el.id}`,
+        data_source: 'osm',
+        google_maps_url: googleMapsPlaceSearchUrl(rawEn, town, pt.lat, pt.lng),
+        website_url: website,
         town,
         town_ar: townMeta.label_ar,
         route_type: 'Stay',
@@ -516,15 +544,15 @@ export async function fetchLiveUaeTownPlaces(
         frequency_ar: null,
         connections_en: null,
         connections_ar: null,
-        price_aed: isResort ? 980 : isCamp ? 690 : 420,
-        price_unit_en: 'per night',
-        price_unit_ar: 'لليلة',
+        price_aed: 0,
+        price_unit_en: 'Check live rate',
+        price_unit_ar: 'تحقق من السعر المباشر',
         wheelchair_accessible: wheelchairYes || !isCamp,
         no_4x4_required: !isCamp,
         stay_category_en: isCamp ? 'Desert Camp' : isResort ? 'Resort' : 'Hotel',
         stay_category_ar: isCamp ? 'مخيم صحراوي' : isResort ? 'منتجع' : 'فندق',
-        rating: isResort ? 4.7 : 4.5,
-        review_count: 140 + ((el.id % 9) * 35),
+        rating: null,
+        review_count: 0,
         family_friendly: true,
         distance_to_landmark_en: `${distKm.toFixed(1)} km to center`,
         distance_to_landmark_ar: `${distKm.toFixed(1)} كم من المركز`,
@@ -538,7 +566,7 @@ export async function fetchLiveUaeTownPlaces(
       continue;
     }
 
-    // 3. SHOPS & SOUQS -> Souq Stores
+    // 3. SHOPS & SOUQS -> Souq Stores (only real phones & ratings — never fabricated)
     if (
       amenity === 'marketplace' ||
       ['craft', 'spices', 'perfumery', 'bakery', 'confectionery', 'gift', 'souvenir', 'clothes', 'mall'].includes(shop)
@@ -569,6 +597,9 @@ export async function fetchLiveUaeTownPlaces(
       const store: SouqStore = {
         slug: `osm-store-${el.type}-${el.id}`,
         poi_id: null,
+        data_source: 'osm',
+        google_maps_url: googleMapsPlaceSearchUrl(rawEn, town, pt.lat, pt.lng),
+        website_url: website,
         name_en: rawEn,
         name_ar: rawAr,
         town,
@@ -581,14 +612,14 @@ export async function fetchLiveUaeTownPlaces(
         description_ar:
           tags['description:ar'] ||
           `متجر ${storeCatAr} محلي في ${townMeta.label_ar} (بيانات خريطة مباشرة).`,
-        phone_number: phone || '+971 2 000 0000',
-        whatsapp_number: whatsapp || phone || '+971500000000',
+        phone_number: phone,
+        whatsapp_number: whatsapp || phone,
         whatsapp_prefill_en: `Hello ${rawEn}, I found your shop on Athar in ${town} and would like to inquire about ordering.`,
         whatsapp_prefill_ar: `مرحباً ${rawAr}، تعرفت على متجركم عبر تطبيق أثر في ${townMeta.label_ar} وأود الاستفسار عن الطلب.`,
         provenance_badge: meta?.provenance_badge || 'Unconfirmed',
         crowd_status: meta?.crowd_status || 'Quiet',
-        rating: 4.5 + ((el.id % 4) * 0.1),
-        review_count: 45 + ((el.id % 12) * 18),
+        rating: null,
+        review_count: 0,
         hours,
         hours_ar: hours,
         is_open: true,
@@ -604,7 +635,6 @@ export async function fetchLiveUaeTownPlaces(
                 : IMAGES.crafts,
       };
       osmStores.push(store);
-      osmStoreItems.push(...createQuickMenuForOsmStore(store));
       continue;
     }
 
@@ -684,6 +714,14 @@ export async function fetchLiveUaeTownPlaces(
           `${rawAr} هو ${categoryAr} في ${townMeta.label_ar} تم جلبه مباشرة من خريطة الشارع المفتوحة${
             meta ? ' ومُعزّز ببيانات أثر الموثّقة.' : '.'
           }`,
+        address_en: tags['addr:street']
+          ? `${tags['addr:street']}, ${town}, ${townMeta.emirate_en}`
+          : `${town}, ${townMeta.emirate_en}`,
+        address_ar: tags['addr:street:ar']
+          ? `${tags['addr:street:ar']}، ${townMeta.label_ar}`
+          : `${townMeta.label_ar}، ${townMeta.emirate_ar}`,
+        google_maps_url: googleMapsPlaceSearchUrl(rawEn, town, pt.lat, pt.lng),
+        website_url: website,
         provenance_badge: meta?.provenance_badge || 'Unconfirmed',
         provenance_note_en:
           meta?.provenance_note_en ||
@@ -716,9 +754,9 @@ export async function fetchLiveUaeTownPlaces(
         accessibility_notes_ar:
           meta?.accessibility_notes_ar ||
           (stepFree ? 'مُعلّم كمهيأ للكراسي المتحركة في خريطة الشارع المفتوحة.' : 'تفاصيل الإتاحة بانتظار المسح المجتمعي.'),
-        rating: Number((4.3 + ((el.id % 6) * 0.1)).toFixed(1)),
-        review_count: 60 + ((el.id % 15) * 24),
-        price_level: isFood ? 'AED 40–90' : isCafe ? 'AED 20–45' : null,
+        rating: null,
+        review_count: 0,
+        price_level: null,
         cuisine_en: cuisine,
         cuisine_ar: isFood ? 'مأكولات محلية وعالمية' : isCafe ? 'قهوة ومقهى' : null,
         whatsapp_number: whatsapp,
@@ -754,17 +792,7 @@ export async function fetchLiveUaeTownPlaces(
     }
   }
 
-  // Optional official Google Places API (New) live restaurant enrichment (activates when VITE_GOOGLE_PLACES_API_KEY is set)
-  const googleRestaurants = await fetchGooglePlacesRestaurants(town);
-  googleRestaurants.forEach((gp) => {
-    const key = normalizeName(gp.name_en);
-    if (!existingPoiNames.has(key)) {
-      existingPoiNames.add(key);
-      osmPois.unshift(gp);
-    }
-  });
-
-  // Ensure every UAE town/emirate always has rich landmarks, multiple restaurants/cafes, souqs, stays & utilities
+  // Only fill with offline curated UAE reference records if neither Google Places nor Overpass populated the town
   const fallback = EMIRATE_FALLBACKS[town];
   if (fallback) {
     const existingFoodCount =
@@ -774,41 +802,74 @@ export async function fetchLiveUaeTownPlaces(
 
     fallback.pois.forEach((p) => {
       const isDining = p.category === 'Food' || p.category === 'Cafe';
-      if ((osmPois.length === 0 || (isDining && existingFoodCount < 6)) && !existingPoiNames.has(normalizeName(p.name_en))) {
+      if (
+        (osmPois.length === 0 || (isDining && existingFoodCount < 4)) &&
+        !existingPoiNames.has(normalizeName(p.name_en))
+      ) {
         existingPoiNames.add(normalizeName(p.name_en));
-        osmPois.push(p);
+        osmPois.push({
+          ...p,
+          data_source: 'fallback',
+          google_maps_url:
+            p.google_maps_url || googleMapsPlaceSearchUrl(p.name_en, town, p.lat, p.lng),
+        });
       }
     });
 
     if (osmStores.length === 0) {
       fallback.stores.forEach((s) => {
         if (!existingStoreNames.has(normalizeName(s.name_en))) {
-          osmStores.push(s);
-          osmStoreItems.push(...createQuickMenuForOsmStore(s));
+          const tagged: SouqStore = {
+            ...s,
+            data_source: 'fallback',
+            google_maps_url: googleMapsPlaceSearchUrl(s.name_en, town, s.lat, s.lng),
+          };
+          osmStores.push(tagged);
+          osmStoreItems.push(...createQuickMenuForOsmStore(tagged));
         }
       });
     }
     if (osmUtilities.length === 0) {
       fallback.utilities.forEach((u) => {
-        if (!existingUtilNames.has(normalizeName(u.name_en))) osmUtilities.push(u);
+        if (!existingUtilNames.has(normalizeName(u.name_en))) {
+          osmUtilities.push({
+            ...u,
+            data_source: 'fallback',
+            google_maps_url: googleMapsPlaceSearchUrl(u.name_en, town, u.lat, u.lng),
+          });
+        }
       });
     }
     if (osmStays.length === 0) {
       fallback.stays.forEach((st) => {
-        if (!existingStayNames.has(normalizeName(st.title_en))) osmStays.push(st);
+        if (!existingStayNames.has(normalizeName(st.title_en))) {
+          osmStays.push({
+            ...st,
+            data_source: 'fallback',
+            google_maps_url:
+              st.lat != null && st.lng != null
+                ? googleMapsPlaceSearchUrl(st.title_en, town, st.lat, st.lng)
+                : googleMapsPlaceSearchUrl(st.title_en, town),
+          });
+        }
       });
     }
   }
 
+  // Enrich any non-Google UAE landmarks with real Creative Commons photographs from Wikimedia Commons
+  const enrichedPois = await enrichPoisWithWikimediaPhotos(osmPois);
+
   return {
     town,
     center,
-    pois: osmPois,
+    pois: enrichedPois,
     stores: osmStores,
     storeItems: osmStoreItems,
     utilities: osmUtilities,
     stays: osmStays,
-    osmElementCount: elements.length + googleRestaurants.length,
-    fetchedAt: cachedAt,
+    osmElementCount: elements.length + googleBundle.totalCount,
+    googleLoadedCount: googleBundle.totalCount,
+    googleProvider: googleBundle.provider,
+    fetchedAt: googleBundle.totalCount > 0 ? googleBundle.fetchedAt : cachedAt,
   };
 }

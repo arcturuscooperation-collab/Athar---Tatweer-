@@ -97,3 +97,51 @@ export const PodPill: React.FC<{ lang: Language }> = ({ lang }) => (
     {lang === 'ar' ? 'مهيأ لأصحاب الهمم' : 'PoD Step-free'}
   </span>
 );
+
+export const DataSourcePill: React.FC<{
+  source?: 'google_places' | 'serpapi_google_maps' | 'osm' | 'supabase' | 'fallback';
+  lang: Language;
+}> = ({ source, lang }) => {
+  if (source === 'google_places' || source === 'serpapi_google_maps') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F2EC]/95 border border-[#9CCAB3] px-2 py-0.5 text-[10px] font-bold text-[#1D593A]">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#2A8A56]" />
+        {lang === 'ar' ? 'مباشر · Google' : 'Live · Google'}
+      </span>
+    );
+  }
+  if (source === 'osm') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F1F6]/95 border border-[#A8C8DA] px-2 py-0.5 text-[10px] font-semibold text-[#1F4E66]">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#2E7BA1]" />
+        {lang === 'ar' ? 'مباشر · OSM' : 'Live · OSM'}
+      </span>
+    );
+  }
+  if (source === 'fallback') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-[#F5EFE2]/95 border border-[#D8C9AA] px-2 py-0.5 text-[10px] font-semibold text-[#6B5B44]">
+        {lang === 'ar' ? 'مرجع محلي' : 'Reference'}
+      </span>
+    );
+  }
+  return null;
+};
+
+export const OpenStatusPill: React.FC<{ openNow?: boolean | null; lang: Language }> = ({
+  openNow,
+  lang,
+}) => {
+  if (openNow !== true && openNow !== false) return null;
+  return openNow ? (
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#5A752B]/92 text-white px-2 py-0.5 text-[10px] font-bold">
+      <span className="w-1.5 h-1.5 rounded-full bg-[#D9F99D]" />
+      {lang === 'ar' ? 'مفتوح الآن' : 'Open now'}
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#7A221B]/90 text-white px-2 py-0.5 text-[10px] font-bold">
+      <span className="w-1.5 h-1.5 rounded-full bg-[#FCA5A5]" />
+      {lang === 'ar' ? 'مغلق الآن' : 'Closed'}
+    </span>
+  );
+};

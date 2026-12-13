@@ -122,14 +122,35 @@ One zero-install PWA with no app store and no sign-up wall that combines verifie
 
 ---
 
-## Repository Structure
+## Live Google POI Backend (Real Photos, Menu Photos, Phones & Hours)
 
+Athar never AI-generates POI listings or fakes ratings/phone numbers. Its backend supports **Official Google Places API (New)** (`places.googleapis.com/v1`) and optional **SerpApi Google Maps Photos** (for dedicated Google Maps **Menu** tab photographs & menu links), cached inside Supabase `public.google_places_cache`:
+
+### Option 1 — Production Supabase Edge Function (`places-proxy`, recommended)
+```bash
+# 1. Run supabase/google_places_backend.sql in your Supabase SQL Editor
+# 2. Store API secrets server-side (never exposed to the browser)
+supabase secrets set GOOGLE_PLACES_API_KEY="YOUR_GOOGLE_PLACES_API_KEY"
+supabase secrets set SERPAPI_API_KEY="YOUR_SERPAPI_KEY"   # optional: enables Google Maps Menu Photos
+
+# 3. Deploy the Edge Function
+supabase functions deploy places-proxy --no-verify-jwt
+
+# 4. Enable in frontend .env
+VITE_GOOGLE_PLACES_USE_EDGE_FUNCTION=true
 ```
-athar-readme/
-├── README.md
-└── screenshots/
-    ├── 01-signup.jpg … 20-saved.jpg   # all 20 UI mockups
+
+### Option 2 — One-Command Bulk Sync into Supabase (`npm run sync:google`)
+Populate all 9 UAE towns directly into `public.google_places_cache` so the frontend immediately loads real Google photos, menu photos, phones, hours, and reviews straight from Supabase with zero browser API keys:
+```bash
+GOOGLE_PLACES_API_KEY="YOUR_KEY" \
+SERPAPI_API_KEY="OPTIONAL_SERPAPI_KEY" \
+SUPABASE_SERVICE_ROLE_KEY="YOUR_SUPABASE_SERVICE_ROLE_KEY" \
+npm run sync:google
 ```
+
+### Option 3 — Local Dev Direct Key
+Set `VITE_GOOGLE_PLACES_API_KEY` in `.env` for instant local testing across landmarks, restaurants, souqs, stays, and hospitals/ADNOC stations. When no Google key is active yet, Athar automatically enriches real UAE landmarks with Creative Commons photographs from **Wikimedia Commons** + live **OpenStreetMap** data and clearly labels provenance.
 
 ---
 

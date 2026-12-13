@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Accessibility,
   Calendar,
+  Camera,
   Check,
+  ChevronDown,
   Clock,
   ExternalLink,
+  Globe,
   Heart,
   Loader2,
   MapPin,
@@ -22,13 +25,25 @@ import { googleMapsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
 import { IMAGES } from '../data/images';
 import { getCopy } from '../i18n/translations';
 import {
+  fetchGooglePlaceDetails,
+  googleMapsMenuSearchUrl,
+  googleMapsPlaceSearchUrl,
+  type GooglePlaceLiveDetails,
+} from '../services/googlePlacesService';
+import {
   dispatchWhatsAppMessage,
   isWhatsAppCloudApiLive,
   type WhatsAppDispatchResult,
 } from '../services/whatsappApiService';
-import { CrowdPill, ProvenancePill, VehicleTierPill } from './Badges';
+import {
+  CrowdPill,
+  DataSourcePill,
+  OpenStatusPill,
+  ProvenancePill,
+  VehicleTierPill,
+} from './Badges';
 import { AtharDuneMark } from './AtharBrandHeader';
-import type { Poi } from '../types/athar';
+import type { PlacePhoto, Poi } from '../types/athar';
 
 interface PlaceDetailModalProps {
   poi: Poi;
@@ -39,23 +54,103 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
   const { lang, isSaved, toggleSavePoi, askAthar, cyclePoiCrowdStatus } = useApp();
   const copy = getCopy(lang);
 
+  const [liveDetails, setLiveDetails] = useState<GooglePlaceLiveDetails | null>(null);
+  const [loadingDetails, setLoadingDetails] = useState(false);
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [lightboxPhoto, setLightboxPhoto] = useState<PlacePhoto | null>(null);
+  const [showWeeklyHours, setShowWeeklyHours] = useState(false);
   const [selectedDishIndices, setSelectedDishIndices] = useState<number[]>([]);
   const [waSending, setWaSending] = useState(false);
   const [waResult, setWaResult] = useState<WhatsAppDispatchResult | null>(null);
+
+  // Lazily enrich with live Google Place Details (photos, menu photos, open_now, weekly hours, reviews)
+  useEffect(() => {
+    let cancelled = false;
+    setActivePhotoIdx(0);
+    setLiveDetails(null);
+    setLoadingDetails(true);
+    void fetchGooglePlaceDetails(poi)
+      .then((res) => {
+        if (!cancelled && res) setLiveDetails(res);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDetails(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [poi.slug, poi.google_place_id]);
 
   const isDining = poi.category === 'Food' || poi.category === 'Cafe';
   const kind = isDining ? 'restaurant' : 'place';
   const saved = isSaved(`${kind}:${poi.slug}`);
   const origin = TOWN_COORDS[poi.town];
-  const distKm = Math.max(0.8, haversineKm(origin.lat, origin.lng, poi.lat, poi.lng));
-  const driveMins = Math.max(4, Math.round(distKm * 1.35));
+  const distKm = Math.max(0.4, haversineKm(origin.lat, origin.lng, poi.lat, poi.lng));
+  const driveMins = Math.max(3, Math.round(distKm * 1.35));
 
   const fallbackImg = isDining ? IMAGES.courtyard : IMAGES.fort;
-  const gallery = isDining
-    ? [poi.image_url, IMAGES.courtyard, IMAGES.seafood, IMAGES.qahwa]
-        .filter((v, idx, arr) => arr.indexOf(v) === idx)
-        .slice(0, 3)
-    : [poi.image_url, poi.category === 'Fort' ? IMAGES.palace : IMAGES.fort, IMAGES.dates];
+
+  // Merge initial POI fields with any freshly fetched live Google Details
+  const displayNameAr = liveDetails?.name_ar || poi.name_ar;
+  const displayPhone = liveDetails?.phone_number || poi.phone_number;
+  const displayWebsite = liveDetails?.website_url || poi.website_url;
+  const displayMapsUrl =
+    liveDetails?.google_maps_url ||
+    poi.google_maps_url ||
+    googleMapsPlaceSearchUrl(poi.name_en, poi.town, poi.lat, poi.lng);
+  const displayMenuUrl = liveDetails?.menu_url || poi.menu_url;
+  const displayOpenNow =
+    liveDetails?.open_now !== undefined && liveDetails?.open_now !== null
+      ? liveDetails.open_now
+      : poi.open_now;
+  const displayRating = liveDetails?.rating ?? poi.rating;
+  const displayReviewCount = liveDetails?.review_count || poi.review_count || 0;
+  const weekdayHours =
+    (liveDetails?.weekday_descriptions?.length ? liveDetails.weekday_descriptions : poi.opening_hours_weekdays) ||
+    [];
+  const displayHours =
+    weekdayHours[0]?.replace(/^[A-Za-z]+:\s*/, '') || (lang === 'ar' ? poi.hours_ar : poi.hours);
+  const displayDescription =
+    (lang === 'en' && (liveDetails?.editorial_summary || poi.editorial_summary)) ||
+    (lang === 'ar' ? poi.description_ar : poi.description_en);
+  const reviews = (liveDetails?.reviews?.length ? liveDetails.reviews : poi.reviews) || [];
+
+  // Authentic photo gallery ONLY (never pad with unrelated AI stock imagery)
+  const venuePhotos = useMemo<PlacePhoto[]>(() => {
+    const merged: PlacePhoto[] = [];
+    const seen = new Set<string>();
+    const push = (ph?: PlacePhoto | null) => {
+      if (!ph?.url || seen.has(ph.url)) return;
+      seen.add(ph.url);
+      merged.push(ph);
+    };
+    (liveDetails?.photos || []).forEach(push);
+    (poi.photos || []).forEach(push);
+    if (merged.length === 0 && poi.image_url) {
+      push({
+        url: poi.image_url,
+        attribution: poi.photo_attribution || (poi.data_source === 'google_places' ? 'Google' : null),
+      });
+    }
+    return merged;
+  }, [liveDetails?.photos, poi.photos, poi.image_url, poi.photo_attribution, poi.data_source]);
+
+  const menuPhotos = useMemo<PlacePhoto[]>(() => {
+    const merged: PlacePhoto[] = [];
+    const seen = new Set<string>();
+    for (const ph of [...(liveDetails?.menu_photos || []), ...(poi.menu_photos || [])]) {
+      if (!ph?.url || seen.has(ph.url)) continue;
+      seen.add(ph.url);
+      merged.push(ph);
+    }
+    return merged;
+  }, [liveDetails?.menu_photos, poi.menu_photos]);
+
+  const heroPhoto = venuePhotos[activePhotoIdx] || venuePhotos[0];
+  const isGoogleBacked =
+    poi.data_source === 'google_places' ||
+    poi.data_source === 'serpapi_google_maps' ||
+    Boolean(liveDetails);
 
   const menuItems = poi.menu || [];
   const selectedDishes = menuItems.filter((_, idx) => selectedDishIndices.includes(idx));
@@ -69,7 +164,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
   };
 
   const handleWhatsAppBooking = async () => {
-    const phone = poi.whatsapp_number || poi.phone_number || '';
+    const phone = poi.whatsapp_number || displayPhone || '';
     const dishList =
       selectedDishes.length > 0
         ? lang === 'ar'
@@ -83,7 +178,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
 
     const message =
       lang === 'ar'
-        ? `مرحباً ${poi.name_ar}، وجدتكم عبر تطبيق أثر في ${poi.town_ar} وأود الاستفسار عن حجز طاولة أو طلب.${dishList}`
+        ? `مرحباً ${displayNameAr}، وجدتكم عبر تطبيق أثر في ${poi.town_ar} وأود الاستفسار عن حجز طاولة أو طلب.${dishList}`
         : `Hello ${poi.name_en}, I found you on Athar in ${poi.town} and would like to reserve a table or place an order.${dishList}`;
 
     setWaSending(true);
@@ -99,10 +194,10 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2A2013]/45 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#181109]/55 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={lang === 'ar' ? poi.name_ar : poi.name_en}
+      aria-label={lang === 'ar' ? displayNameAr : poi.name_en}
     >
       <div className="relative w-full max-w-[430px] max-h-[94dvh] overflow-y-auto no-scrollbar athar-shell-bg rounded-t-[32px] sm:rounded-[32px] border border-white/80 shadow-2xl pb-8 athar-fade-up">
         {/* Compact top brand mark matching Page 6 */}
@@ -118,23 +213,24 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
           {/* Drag pill */}
           <div className="w-10 h-1 rounded-full bg-[#8D7D63]/35 mx-auto mb-3" />
 
-          {/* Hero image with close & heart overlay */}
-          <div className="relative h-52 rounded-[22px] overflow-hidden shadow-md">
+          {/* Hero image with close, heart & live status overlay */}
+          <div className="relative h-56 rounded-[22px] overflow-hidden shadow-md">
             <img
-              src={poi.image_url}
-              alt={lang === 'ar' ? poi.name_ar : poi.name_en}
+              src={heroPhoto?.url || fallbackImg}
+              alt={lang === 'ar' ? displayNameAr : poi.name_en}
+              onClick={() => heroPhoto && setLightboxPhoto(heroPhoto)}
               onError={(e) => {
                 e.currentTarget.src = fallbackImg;
               }}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover cursor-zoom-in"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-black/15" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/20 pointer-events-none" />
 
             <button
               id="place-detail-close"
               type="button"
               onClick={onClose}
-              className="absolute top-3 start-3 w-9 h-9 rounded-full bg-[#FCF8EF]/80 backdrop-blur-md border border-white/80 flex items-center justify-center text-[#352B1D] shadow-sm active:scale-95"
+              className="absolute top-3 start-3 w-9 h-9 rounded-full bg-[#FCF8EF]/85 backdrop-blur-md border border-white/80 flex items-center justify-center text-[#352B1D] shadow-sm active:scale-95"
               aria-label="Close"
             >
               <X className="w-4 h-4" />
@@ -144,7 +240,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
               id="place-detail-save"
               type="button"
               onClick={() => toggleSavePoi(poi)}
-              className="absolute top-3 end-3 w-9 h-9 rounded-full bg-[#FCF8EF]/80 backdrop-blur-md border border-white/80 flex items-center justify-center shadow-sm active:scale-95"
+              className="absolute top-3 end-3 w-9 h-9 rounded-full bg-[#FCF8EF]/85 backdrop-blur-md border border-white/80 flex items-center justify-center shadow-sm active:scale-95"
               aria-label="Save place"
             >
               <Heart
@@ -153,12 +249,60 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
                 }`}
               />
             </button>
+
+            {/* Bottom photo meta strip: Open status + photo count / attribution */}
+            <div className="absolute bottom-2.5 inset-x-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <OpenStatusPill openNow={displayOpenNow} lang={lang} />
+                {loadingDetails && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-black/55 backdrop-blur-sm text-[#FFF6DE] px-2 py-0.5 text-[10px] font-semibold">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    {lang === 'ar' ? 'تحديث مباشر...' : 'Live sync...'}
+                  </span>
+                )}
+              </div>
+              {heroPhoto?.attribution && (
+                <span className="rounded-full bg-black/55 backdrop-blur-sm text-[#FFF6DE] px-2 py-0.5 text-[9.5px] font-semibold truncate max-w-[165px]">
+                  {lang === 'ar' ? `صورة: ${heroPhoto.attribution}` : `Photo · ${heroPhoto.attribution}`}
+                </span>
+              )}
+            </div>
           </div>
+
+          {/* Real multi-photo thumbnail strip (only when multiple authentic photos exist) */}
+          {venuePhotos.length > 1 && (
+            <div
+              id="place-detail-photo-strip"
+              className="flex gap-2 overflow-x-auto no-scrollbar mt-2.5 pb-0.5"
+            >
+              {venuePhotos.map((ph, idx) => (
+                <button
+                  key={`${ph.url}-${idx}`}
+                  type="button"
+                  onClick={() => setActivePhotoIdx(idx)}
+                  className={`shrink-0 w-16 h-14 rounded-[12px] overflow-hidden border transition ${
+                    idx === activePhotoIdx
+                      ? 'border-[#D4972F] ring-2 ring-[#D4972F]/55 scale-[1.02]'
+                      : 'border-white/70 opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={ph.url}
+                    alt=""
+                    onError={(e) => {
+                      e.currentTarget.src = fallbackImg;
+                    }}
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Title & Pills */}
           <div className="mt-3.5">
             <h2 className="text-[22px] font-bold text-[#312615] leading-tight">
-              {lang === 'ar' ? poi.name_ar : poi.name_en}
+              {lang === 'ar' ? displayNameAr : poi.name_en}
             </h2>
 
             {(poi.address_en || poi.address_ar) && (
@@ -169,19 +313,16 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
             )}
 
             <div className="flex flex-wrap items-center gap-1.5 mt-2">
+              <DataSourcePill source={isGoogleBacked ? 'google_places' : poi.data_source} lang={lang} />
               <span className="glass-tile rounded-full px-2.5 py-1 text-[11.5px] font-semibold text-[#453823]">
                 {lang === 'ar' ? poi.cuisine_ar || poi.category_ar : poi.cuisine_en || poi.category}
               </span>
-              <span className="glass-tile rounded-full px-2.5 py-1 text-[11.5px] font-semibold text-[#453823] inline-flex items-center gap-1">
-                <Ticket className="w-3 h-3 text-[#8E6524]" />
-                {poi.price_level || (lang === 'ar' ? poi.entry_fee_ar : poi.entry_fee)}
-              </span>
-              {poi.rating && (
+              {displayRating != null && (
                 <span className="glass-tile rounded-full px-2.5 py-1 text-[11.5px] font-bold text-[#453823] inline-flex items-center gap-1">
                   <Star className="w-3 h-3 fill-[#DE9E2D] text-[#DE9E2D]" />
-                  {poi.rating.toFixed(1)}
-                  {poi.review_count > 0 && (
-                    <span className="font-normal text-[#6C5D45]">({poi.review_count})</span>
+                  {displayRating.toFixed(1)}
+                  {displayReviewCount > 0 && (
+                    <span className="font-normal text-[#6C5D45]">({displayReviewCount})</span>
                   )}
                 </span>
               )}
@@ -194,9 +335,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
               />
             </div>
 
-            <p className="text-[13px] leading-relaxed text-[#4C3F2D] mt-3">
-              {lang === 'ar' ? poi.description_ar : poi.description_en}
-            </p>
+            <p className="text-[13px] leading-relaxed text-[#4C3F2D] mt-3">{displayDescription}</p>
             {(poi.provenance_note_en || poi.provenance_note_ar) && (
               <p className="text-[11px] text-[#5F6A3B] font-medium mt-1.5">
                 {lang === 'ar' ? poi.provenance_note_ar : poi.provenance_note_en}
@@ -208,35 +347,47 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
           <div className="grid grid-cols-2 gap-2 mt-3.5">
             <div className="glass-tile rounded-[18px] p-2.5 flex items-start gap-2">
               <Clock className="w-4 h-4 text-[#7D663C] shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <div className="text-[11px] font-bold text-[#3E321F]">{copy.explore.openingHours}</div>
-                <div className="text-[11px] text-[#63543E] leading-snug mt-0.5">
-                  {lang === 'ar' ? poi.hours_ar : poi.hours}
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-bold text-[#3E321F] flex items-center justify-between gap-1">
+                  <span>{copy.explore.openingHours}</span>
+                  {weekdayHours.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowWeeklyHours((v) => !v)}
+                      className="text-[10px] text-[#9B6E22] inline-flex items-center"
+                      aria-label="Toggle weekly hours"
+                    >
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 transition-transform ${showWeeklyHours ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+                  )}
                 </div>
+                <div className="text-[11px] text-[#63543E] leading-snug mt-0.5">{displayHours}</div>
               </div>
             </div>
 
             <div className="glass-tile rounded-[18px] p-2.5 flex items-start gap-2">
-              {poi.phone_number ? (
+              {displayPhone ? (
                 <Phone className="w-4 h-4 text-[#7D663C] shrink-0 mt-0.5" />
               ) : (
                 <Calendar className="w-4 h-4 text-[#7D663C] shrink-0 mt-0.5" />
               )}
               <div className="min-w-0">
                 <div className="text-[11px] font-bold text-[#3E321F]">
-                  {poi.phone_number
+                  {displayPhone
                     ? lang === 'ar'
-                      ? 'الهاتف'
+                      ? 'رقم الهاتف'
                       : 'Phone'
                     : copy.explore.bestTime}
                 </div>
-                {poi.phone_number ? (
+                {displayPhone ? (
                   <a
-                    href={`tel:${poi.phone_number}`}
+                    href={`tel:${displayPhone}`}
                     className="text-[11px] font-semibold text-[#5E6D35] underline underline-offset-2 leading-snug mt-0.5 block"
                     dir="ltr"
                   >
-                    {poi.phone_number}
+                    {displayPhone}
                   </a>
                 ) : (
                   <div className="text-[11px] text-[#63543E] leading-snug mt-0.5">
@@ -247,18 +398,37 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
             </div>
 
             <div className="glass-tile rounded-[18px] p-2.5 flex items-start gap-2">
-              <Ticket className="w-4 h-4 text-[#7D663C] shrink-0 mt-0.5" />
+              {displayWebsite ? (
+                <Globe className="w-4 h-4 text-[#7D663C] shrink-0 mt-0.5" />
+              ) : (
+                <Ticket className="w-4 h-4 text-[#7D663C] shrink-0 mt-0.5" />
+              )}
               <div className="min-w-0">
                 <div className="text-[11px] font-bold text-[#3E321F]">
-                  {isDining
+                  {displayWebsite
                     ? lang === 'ar'
-                      ? 'متوسط الأسعار'
-                      : 'Price Range'
-                    : copy.explore.ticketPrice}
+                      ? 'الموقع الرسمي'
+                      : 'Website'
+                    : isDining
+                      ? lang === 'ar'
+                        ? 'متوسط الأسعار'
+                        : 'Price Range'
+                      : copy.explore.ticketPrice}
                 </div>
-                <div className="text-[11px] text-[#63543E] leading-snug mt-0.5">
-                  {poi.price_level || (lang === 'ar' ? poi.entry_fee_ar : poi.entry_fee)}
-                </div>
+                {displayWebsite ? (
+                  <a
+                    href={displayWebsite}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] font-semibold text-[#5E6D35] underline underline-offset-2 leading-snug mt-0.5 block truncate"
+                  >
+                    {displayWebsite.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0]}
+                  </a>
+                ) : (
+                  <div className="text-[11px] text-[#63543E] leading-snug mt-0.5">
+                    {poi.price_level || (lang === 'ar' ? poi.entry_fee_ar : poi.entry_fee)}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -273,6 +443,90 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
             </div>
           </div>
 
+          {/* Expandable Full Weekly Google Hours */}
+          {showWeeklyHours && weekdayHours.length > 0 && (
+            <div className="mt-2 glass-tile rounded-[16px] p-2.5 space-y-1 text-[11px] text-[#584934]">
+              {weekdayHours.map((line, i) => (
+                <div key={i} className="leading-snug">
+                  {line}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Direct Google Maps Live Photos & Menu Bar */}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a
+              id="place-detail-google-maps-link"
+              href={isDining ? googleMapsMenuSearchUrl(poi.name_en, poi.town) : displayMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 min-w-[160px] glass-tile rounded-full py-2 px-3 text-[11.5px] font-bold text-[#352A18] inline-flex items-center justify-center gap-1.5 hover:bg-white/80"
+            >
+              <Camera className="w-3.5 h-3.5 text-[#9B6E22]" />
+              <span className="truncate">
+                {isDining
+                  ? lang === 'ar'
+                    ? 'صور القائمة والمطعم على Google'
+                    : 'Google Photos & Menu'
+                  : lang === 'ar'
+                    ? 'الصور والتقييمات على Google'
+                    : 'Google Photos & Reviews'}
+              </span>
+              <ExternalLink className="w-3 h-3 opacity-65 shrink-0" />
+            </a>
+
+            {displayMenuUrl && (
+              <a
+                id="place-detail-official-menu-link"
+                href={displayMenuUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="glass-tile rounded-full py-2 px-3 text-[11.5px] font-bold text-[#3C5022] inline-flex items-center justify-center gap-1.5"
+              >
+                <UtensilsCrossed className="w-3.5 h-3.5" />
+                <span>{lang === 'ar' ? 'القائمة الرسمية' : 'Official Menu'}</span>
+                <ExternalLink className="w-3 h-3 opacity-65" />
+              </a>
+            )}
+          </div>
+
+          {/* Real Google Maps Menu Photos Gallery (from SerpApi Google Maps Photos / Places API) */}
+          {menuPhotos.length > 0 && (
+            <div
+              id="place-detail-google-menu-photos"
+              className="mt-3 rounded-[22px] bg-[#FBF4E5]/85 border border-[#E7CFA0]/80 p-3 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[#3D2E15]">
+                  <UtensilsCrossed className="w-4 h-4 text-[#9B6E22]" />
+                  <span>
+                    {lang === 'ar' ? 'صور قائمة الطعام من Google' : 'Menu Photos from Google'}
+                  </span>
+                </div>
+                <span className="text-[10px] font-semibold text-[#7A633C]">
+                  {lang === 'ar' ? `${menuPhotos.length} صور · اضغط للتكبير` : `${menuPhotos.length} photos · Tap to zoom`}
+                </span>
+              </div>
+              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                {menuPhotos.map((mp, idx) => (
+                  <button
+                    key={`${mp.url}-${idx}`}
+                    type="button"
+                    onClick={() => setLightboxPhoto(mp)}
+                    className="shrink-0 w-24 h-28 rounded-[14px] overflow-hidden border border-white/80 shadow-sm hover:brightness-105 active:scale-95 transition"
+                  >
+                    <img
+                      src={mp.url}
+                      alt={`Menu photo ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Verified UAE Restaurant Signature Menu (AED) + WhatsApp API Booking */}
           {menuItems.length > 0 && (
             <div
@@ -282,7 +536,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-[#3D2E15]">
                   <UtensilsCrossed className="w-4 h-4 text-[#9B6E22]" />
-                  <span>{lang === 'ar' ? 'قائمة الطعام الموثّقة (د.إ)' : 'Verified Signature Menu (AED)'}</span>
+                  <span>{lang === 'ar' ? 'أبرز الأطباق والأسعار (د.إ)' : 'Reference Menu Highlights (AED)'}</span>
                 </div>
                 <span className="text-[10px] font-semibold text-[#7A633C]">
                   {selectedDishes.length > 0
@@ -326,33 +580,34 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
                 })}
               </div>
 
-              {/* Order / Reserve via WhatsApp API */}
-              <button
-                id="place-detail-whatsapp-btn"
-                type="button"
-                disabled={waSending}
-                onClick={() => void handleWhatsAppBooking()}
-                className="whatsapp-olive-pill w-full rounded-full py-2.5 px-4 text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-70"
-              >
-                {waSending ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <MessageCircle className="w-4 h-4" />
-                )}
-                <span>
-                  {selectedDishes.length > 0
-                    ? lang === 'ar'
-                      ? `أرسل الطلب عبر واتساب API · ${selectedTotalAed} د.إ`
-                      : `Send Order via WhatsApp API · AED ${selectedTotalAed}`
-                    : isWhatsAppCloudApiLive()
+              {(poi.whatsapp_number || displayPhone) && (
+                <button
+                  id="place-detail-whatsapp-btn"
+                  type="button"
+                  disabled={waSending}
+                  onClick={() => void handleWhatsAppBooking()}
+                  className="whatsapp-olive-pill w-full rounded-full py-2.5 px-4 text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-70"
+                >
+                  {waSending ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <MessageCircle className="w-4 h-4" />
+                  )}
+                  <span>
+                    {selectedDishes.length > 0
                       ? lang === 'ar'
-                        ? 'احجز أو اطلب عبر واتساب API'
-                        : 'Reserve / Order via WhatsApp Cloud API'
-                      : lang === 'ar'
-                        ? 'تواصل واحجز عبر واتساب'
-                        : 'Reserve / Order on WhatsApp'}
-                </span>
-              </button>
+                        ? `أرسل الطلب عبر واتساب API · ${selectedTotalAed} د.إ`
+                        : `Send Order via WhatsApp API · AED ${selectedTotalAed}`
+                      : isWhatsAppCloudApiLive()
+                        ? lang === 'ar'
+                          ? 'احجز أو اطلب عبر واتساب API'
+                          : 'Reserve / Order via WhatsApp Cloud API'
+                        : lang === 'ar'
+                          ? 'تواصل واحجز عبر واتساب'
+                          : 'Reserve / Order on WhatsApp'}
+                  </span>
+                </button>
+              )}
 
               {waResult && (
                 <div className="rounded-[14px] glass-tile px-3 py-2 text-[11px] space-y-1.5">
@@ -372,6 +627,77 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
                   )}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Real WhatsApp booking button for Google-sourced dining spots without static menuItems */}
+          {menuItems.length === 0 && isDining && (poi.whatsapp_number || displayPhone) && (
+            <div className="mt-3">
+              <button
+                id="place-detail-whatsapp-btn"
+                type="button"
+                disabled={waSending}
+                onClick={() => void handleWhatsAppBooking()}
+                className="whatsapp-olive-pill w-full rounded-full py-2.5 px-4 text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-70"
+              >
+                {waSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
+                <span>
+                  {lang === 'ar'
+                    ? 'تواصل أو احجز عبر واتساب'
+                    : 'Message / Reserve via WhatsApp'}
+                </span>
+              </button>
+              {waResult && (
+                <div className="mt-2 rounded-[14px] glass-tile px-3 py-2 text-[11px] space-y-1">
+                  <div className="font-semibold text-[#3C5022]">
+                    {lang === 'ar' ? waResult.statusNote_ar : waResult.statusNote_en}
+                  </div>
+                  {!waResult.ok && (
+                    <a
+                      href={waResult.fallbackUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-[#5E6D35] underline underline-offset-2"
+                    >
+                      <span>{lang === 'ar' ? 'افتح واتساب الآن' : 'Open WhatsApp now'}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Real Google User Reviews */}
+          {reviews.length > 0 && (
+            <div id="place-detail-google-reviews" className="mt-3.5 space-y-2">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-xs font-bold text-[#3D2E15]">
+                  {lang === 'ar' ? 'تقييمات الزوار من Google' : 'Recent Google Reviews'}
+                </span>
+                <span className="text-[10px] font-semibold text-[#7A633C]">© Google</span>
+              </div>
+              <div className="space-y-1.5">
+                {reviews.slice(0, 3).map((rev, i) => (
+                  <div key={i} className="glass-tile rounded-[16px] p-2.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-bold text-[#312615] truncate">{rev.author}</span>
+                      <span className="shrink-0 inline-flex items-center gap-1 text-[#6C5D45]">
+                        {rev.rating != null && (
+                          <span className="inline-flex items-center gap-0.5 font-bold text-[#3A2E1B]">
+                            <Star className="w-3 h-3 fill-[#DE9E2D] text-[#DE9E2D]" />
+                            {rev.rating.toFixed(1)}
+                          </span>
+                        )}
+                        {rev.relativeTime && <span>· {rev.relativeTime}</span>}
+                      </span>
+                    </div>
+                    <p className="text-[11.5px] text-[#584934] leading-relaxed line-clamp-3">
+                      {rev.text}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -410,7 +736,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
           <div className="grid grid-cols-2 gap-2.5 mt-3.5">
             <a
               id="place-detail-directions"
-              href={poi.google_maps_url || googleMapsUrl(poi.lat, poi.lng)}
+              href={displayMapsUrl || googleMapsUrl(poi.lat, poi.lng)}
               target="_blank"
               rel="noopener noreferrer"
               className="gold-pill rounded-full py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-1.5"
@@ -426,7 +752,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
               onClick={() =>
                 askAthar(
                   lang === 'ar'
-                    ? `أخبرني المزيد عن ${poi.name_ar} في ${poi.town_ar} وأفضل طريقة لزيارته`
+                    ? `أخبرني المزيد عن ${displayNameAr} في ${poi.town_ar} وأفضل طريقة لزيارته`
                     : `Tell me about ${poi.name_en} in ${poi.town}, vehicle access, and tips for visiting`
                 )
               }
@@ -437,23 +763,45 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
             </button>
           </div>
 
-          {/* 3-photo gallery strip matching Page 6 */}
-          <div className="grid grid-cols-3 gap-2 mt-3.5">
-            {gallery.map((src, i) => (
-              <div key={i} className="h-20 rounded-[14px] overflow-hidden border border-white/75 shadow-sm">
-                <img
-                  src={src}
-                  alt=""
-                  onError={(e) => {
-                    e.currentTarget.src = fallbackImg;
-                  }}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            ))}
-          </div>
+          {/* Required Google Attribution footer when Google data is displayed */}
+          {isGoogleBacked && (
+            <div className="mt-3 text-center text-[10px] font-medium text-[#7A684C]">
+              {lang === 'ar'
+                ? 'البيانات والصور والتقييمات المباشرة مقدمة عبر © Google'
+                : 'Live business data, photos & reviews powered by © Google'}
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Fullscreen Lightbox for zooming real Google venue & menu photographs */}
+      {lightboxPhoto && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-4"
+          onClick={() => setLightboxPhoto(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxPhoto(null)}
+            className="absolute top-6 end-5 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center border border-white/25"
+            aria-label="Close photo zoom"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={lightboxPhoto.url}
+            alt="Full resolution photo"
+            className="max-w-full max-h-[82dvh] rounded-2xl object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+          {lightboxPhoto.attribution && (
+            <div className="mt-3 text-xs text-white/80 font-medium">
+              {lightboxPhoto.category === 'Menu' ? 'Menu · ' : ''}
+              {lightboxPhoto.attribution}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

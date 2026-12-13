@@ -39,8 +39,15 @@ export interface CrowdOverrides {
   stores: Record<string, CrowdStatus>;
 }
 
+function isDirectImageUrl(rawUrl?: string | null): rawUrl is string {
+  return Boolean(
+    rawUrl &&
+      (rawUrl.startsWith('data:') || rawUrl.startsWith('https://') || rawUrl.startsWith('http://'))
+  );
+}
+
 function pickPoiImage(slug: string, category: string, rawUrl?: string | null): string {
-  if (rawUrl && rawUrl.startsWith('data:')) return rawUrl;
+  if (isDirectImageUrl(rawUrl)) return rawUrl;
   const s = (slug || '').toLowerCase();
   const c = (category || '').toLowerCase();
   if (s.includes('fort') || s.includes('qasr') || c === 'fort') return IMAGES.fort;
@@ -61,7 +68,7 @@ function pickPoiImage(slug: string, category: string, rawUrl?: string | null): s
 }
 
 function pickStoreImage(slug: string, category: string, rawUrl?: string | null): string {
-  if (rawUrl && rawUrl.startsWith('data:')) return rawUrl;
+  if (isDirectImageUrl(rawUrl)) return rawUrl;
   const s = (slug || '').toLowerCase();
   const c = (category || '').toLowerCase();
   if (s.includes('oud') || s.includes('dukhoon') || c.includes('perfume')) return IMAGES.oud;
@@ -71,7 +78,7 @@ function pickStoreImage(slug: string, category: string, rawUrl?: string | null):
 }
 
 function pickItemImage(slug: string, nameEn: string, rawUrl?: string | null): string {
-  if (rawUrl && rawUrl.startsWith('data:')) return rawUrl;
+  if (isDirectImageUrl(rawUrl)) return rawUrl;
   const text = `${slug || ''} ${nameEn || ''}`.toLowerCase();
   if (/oud|bakhoor|musk|perfume|amber|attar|dukhoon/.test(text)) return IMAGES.oud;
   if (/date|khalas|dabbas|ajwa|maamoul|coffee|qahwa|honey|dibs/.test(text)) return IMAGES.dates;
@@ -80,7 +87,7 @@ function pickItemImage(slug: string, nameEn: string, rawUrl?: string | null): st
 }
 
 function pickTransitImage(slug: string, routeType: string, rawUrl?: string | null): string {
-  if (rawUrl && rawUrl.startsWith('data:')) return rawUrl;
+  if (isDirectImageUrl(rawUrl)) return rawUrl;
   const rt = (routeType || '').toLowerCase();
   const s = (slug || '').toLowerCase();
   if (rt.includes('rail')) return IMAGES.rail;

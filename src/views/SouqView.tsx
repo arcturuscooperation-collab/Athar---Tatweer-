@@ -16,7 +16,8 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { whatsappUrl } from '../data/dataset';
+import { googleMapsUrl, whatsappUrl } from '../data/dataset';
+import { IMAGES } from '../data/images';
 import { getCopy } from '../i18n/translations';
 import {
   dispatchWhatsAppMessage,
@@ -25,7 +26,7 @@ import {
   type WhatsAppDispatchResult,
 } from '../services/whatsappApiService';
 import { AtharBrandHeader, AtharDuneMark } from '../components/AtharBrandHeader';
-import { CrowdPill, ProvenancePill } from '../components/Badges';
+import { CrowdPill, DataSourcePill, OpenStatusPill, ProvenancePill } from '../components/Badges';
 import type { SouqStore } from '../types/athar';
 
 const CATEGORIES: { id: string; en: string; ar: string }[] = [
@@ -126,10 +127,13 @@ export const SouqView: React.FC = () => {
               .join('\n')}\nEstimated total: AED ${totalAed}${noteLine}`
         : `${lang === 'ar' ? selectedStore.whatsapp_prefill_ar : selectedStore.whatsapp_prefill_en}${noteLine}`;
 
+    const contactPhone = selectedStore.whatsapp_number || selectedStore.phone_number || '';
+
     const handleSendOrderViaApi = async () => {
+      if (!contactPhone) return;
       setWaSending(true);
       const res = await dispatchWhatsAppMessage({
-        recipientPhone: selectedStore.whatsapp_number,
+        recipientPhone: contactPhone,
         bodyText: orderMessage,
         context: 'souq_order',
         recipientLabel: selectedStore.name_en,
@@ -148,6 +152,9 @@ export const SouqView: React.FC = () => {
           <img
             src={selectedStore.image_url}
             alt={lang === 'ar' ? selectedStore.name_ar : selectedStore.name_en}
+            onError={(e) => {
+              e.currentTarget.src = IMAGES.crafts;
+            }}
             className="w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-[#EFE3CE]" />
@@ -205,13 +212,18 @@ export const SouqView: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 mt-3">
-              <span className="glass-tile rounded-full px-3 py-1 text-xs font-bold text-[#3A2E1B] inline-flex items-center gap-1">
-                <Star className="w-3.5 h-3.5 fill-[#DF9F2C] text-[#DF9F2C]" />
-                {selectedStore.rating.toFixed(1)}
-                <span className="font-normal text-[#6C5D45]">({selectedStore.review_count})</span>
-              </span>
+              <DataSourcePill source={selectedStore.data_source} lang={lang} />
+              <OpenStatusPill openNow={selectedStore.open_now} lang={lang} />
+              {selectedStore.rating != null && (
+                <span className="glass-tile rounded-full px-3 py-1 text-xs font-bold text-[#3A2E1B] inline-flex items-center gap-1">
+                  <Star className="w-3.5 h-3.5 fill-[#DF9F2C] text-[#DF9F2C]" />
+                  {selectedStore.rating.toFixed(1)}
+                  {selectedStore.review_count > 0 && (
+                    <span className="font-normal text-[#6C5D45]">({selectedStore.review_count})</span>
+                  )}
+                </span>
+              )}
               <span className="glass-tile rounded-full px-3 py-1 text-xs font-semibold text-[#3C5022]">
-                <strong className="text-[#4F6B28]">{copy.souq.open}</strong>{' '}
                 {lang === 'ar' ? selectedStore.hours_ar : selectedStore.hours}
               </span>
               <CrowdPill
@@ -222,78 +234,94 @@ export const SouqView: React.FC = () => {
               <ProvenancePill badge={selectedStore.provenance_badge} lang={lang} />
             </div>
 
-            <div className="mt-2.5 text-[11px] font-semibold text-[#5E6D35]">
-              {copy.souq.zeroCommission}
+            <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#5E6D35]">
+              <span>{copy.souq.zeroCommission}</span>
+              <a
+                href={selectedStore.google_maps_url || googleMapsUrl(selectedStore.lat, selectedStore.lng)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[#8E6524] underline underline-offset-2 shrink-0"
+              >
+                <span>Google Maps</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
             </div>
           </div>
 
-          {/* Menu 2x2 Grid matching Page 15 */}
-          <div>
-            <div className="flex items-center justify-between mb-2.5 px-0.5">
-              <h2 className="text-[20px] font-bold text-[#312615]">{copy.souq.menu}</h2>
-              <span className="text-[11px] text-[#6B5C45]">
-                {chosenItems.length > 0
-                  ? `${chosenItems.length} ${copy.souq.selectedItems} · AED ${totalAed}`
-                  : copy.souq.tapToSelect}
-              </span>
-            </div>
+          {/* Menu 2x2 Grid matching Page 15 (only shown when real/verified items exist) */}
+          {storeItems.length > 0 && (
+            <div>
+              <div className="flex items-center justify-between mb-2.5 px-0.5">
+                <h2 className="text-[20px] font-bold text-[#312615]">{copy.souq.menu}</h2>
+                <span className="text-[11px] text-[#6B5C45]">
+                  {chosenItems.length > 0
+                    ? `${chosenItems.length} ${copy.souq.selectedItems} · AED ${totalAed}`
+                    : copy.souq.tapToSelect}
+                </span>
+              </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              {storeItems.map((item) => {
-                const isSelected = selectedItemSlugs.includes(item.slug);
-                const itemWaText =
-                  lang === 'ar' ? item.whatsapp_order_text_ar : item.whatsapp_order_text_en;
-                return (
-                  <div
-                    key={item.slug}
-                    onClick={() => toggleItem(item.slug)}
-                    className={`text-start rounded-[22px] overflow-hidden cursor-pointer transition active:scale-[0.98] ${
-                      isSelected ? 'glass-card-highlight ring-2 ring-[#D69B34]/60' : 'glass-panel'
-                    }`}
-                  >
-                    <div className="relative h-28">
-                      <img
-                        src={item.image_url}
-                        alt={lang === 'ar' ? item.name_ar : item.name_en}
-                        className="w-full h-full object-cover"
-                      />
-                      {isSelected && (
-                        <span className="absolute top-2 end-2 w-6 h-6 rounded-full bg-[#687939] text-white flex items-center justify-center shadow">
-                          <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                        </span>
-                      )}
-                      <a
-                        href={whatsappUrl(selectedStore.whatsapp_number, itemWaText)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        title={lang === 'ar' ? 'اطلب هذا الصنف عبر واتساب' : 'Quick-order this item on WhatsApp'}
-                        className="absolute bottom-2 end-2 w-7 h-7 rounded-full bg-[#687939]/92 text-white flex items-center justify-center shadow border border-white/70 hover:brightness-110"
-                        aria-label={`Order ${item.name_en} on WhatsApp`}
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
-                    <div className="p-2.5">
-                      <div className="flex items-start justify-between gap-1.5">
-                        <div className="min-w-0">
-                          <h3 className="font-bold text-[12.5px] text-[#312615] leading-snug line-clamp-1">
-                            {lang === 'ar' ? item.name_ar : item.name_en}
-                          </h3>
-                          <p className="text-[10.5px] text-[#6B5C45] line-clamp-1 mt-0.5">
-                            {lang === 'ar' ? item.description_ar : item.description_en}
-                          </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                {storeItems.map((item) => {
+                  const isSelected = selectedItemSlugs.includes(item.slug);
+                  const itemWaText =
+                    lang === 'ar' ? item.whatsapp_order_text_ar : item.whatsapp_order_text_en;
+                  return (
+                    <div
+                      key={item.slug}
+                      onClick={() => toggleItem(item.slug)}
+                      className={`text-start rounded-[22px] overflow-hidden cursor-pointer transition active:scale-[0.98] ${
+                        isSelected ? 'glass-card-highlight ring-2 ring-[#D69B34]/60' : 'glass-panel'
+                      }`}
+                    >
+                      <div className="relative h-28">
+                        <img
+                          src={item.image_url}
+                          alt={lang === 'ar' ? item.name_ar : item.name_en}
+                          onError={(e) => {
+                            e.currentTarget.src = IMAGES.crafts;
+                          }}
+                          className="w-full h-full object-cover"
+                        />
+                        {isSelected && (
+                          <span className="absolute top-2 end-2 w-6 h-6 rounded-full bg-[#687939] text-white flex items-center justify-center shadow">
+                            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                          </span>
+                        )}
+                        {contactPhone && (
+                          <a
+                            href={whatsappUrl(contactPhone, itemWaText)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            title={lang === 'ar' ? 'اطلب هذا الصنف عبر واتساب' : 'Quick-order this item on WhatsApp'}
+                            className="absolute bottom-2 end-2 w-7 h-7 rounded-full bg-[#687939]/92 text-white flex items-center justify-center shadow border border-white/70 hover:brightness-110"
+                            aria-label={`Order ${item.name_en} on WhatsApp`}
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
+                      <div className="p-2.5">
+                        <div className="flex items-start justify-between gap-1.5">
+                          <div className="min-w-0">
+                            <h3 className="font-bold text-[12.5px] text-[#312615] leading-snug line-clamp-1">
+                              {lang === 'ar' ? item.name_ar : item.name_en}
+                            </h3>
+                            <p className="text-[10.5px] text-[#6B5C45] line-clamp-1 mt-0.5">
+                              {lang === 'ar' ? item.description_ar : item.description_en}
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-[#F5DBA0] border border-[#E5BF68] px-2 py-0.5 text-[10.5px] font-extrabold text-[#3E2E11]">
+                            AED {item.price_aed}
+                          </span>
                         </div>
-                        <span className="shrink-0 rounded-full bg-[#F5DBA0] border border-[#E5BF68] px-2 py-0.5 text-[10.5px] font-extrabold text-[#3E2E11]">
-                          AED {item.price_aed}
-                        </span>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Meta WhatsApp Cloud API Order Dispatch Card + Direct WhatsApp Handoff (Page 15) */}
           <div className="glass-panel rounded-[24px] p-3.5 space-y-2.5">
@@ -318,77 +346,97 @@ export const SouqView: React.FC = () => {
                         : 'WhatsApp Cloud API · Direct Handoff'}
                 </span>
               </span>
-              <span className="text-[10px] font-semibold text-[#6E5F48]" dir="ltr">
-                {selectedStore.whatsapp_number}
-              </span>
-            </div>
-
-            <input
-              id="souq-order-note"
-              type="text"
-              value={orderNote}
-              onChange={(e) => setOrderNote(e.target.value)}
-              placeholder={
-                lang === 'ar'
-                  ? 'أضف ملاحظة للبائع أو وقت الاستلام (اختياري)...'
-                  : 'Add pickup time or note for the merchant (optional)...'
-              }
-              className="w-full glass-tile rounded-full px-3.5 py-2 text-xs text-[#352B1D] placeholder:text-[#86765C] focus:outline-none"
-            />
-
-            <div className="glass-tile rounded-full p-1">
-              <button
-                id="souq-whatsapp-order-btn"
-                type="button"
-                disabled={waSending}
-                onClick={() => void handleSendOrderViaApi()}
-                className="whatsapp-olive-pill w-full rounded-full py-3.5 px-5 text-[14.5px] font-bold flex items-center justify-center gap-2.5 disabled:opacity-70"
-              >
-                {waSending ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <MessageCircle className="w-5 h-5" />
-                )}
-                <span>
-                  {apiLive
-                    ? lang === 'ar'
-                      ? 'أرسل الطلب عبر WhatsApp API'
-                      : 'Send Order via WhatsApp API'
-                    : copy.souq.chatWhatsappOrder}
-                  {chosenItems.length > 0 ? ` · AED ${totalAed}` : ''}
+              {contactPhone && (
+                <span className="text-[10px] font-semibold text-[#6E5F48]" dir="ltr">
+                  {contactPhone}
                 </span>
-              </button>
+              )}
             </div>
 
-            {waResult && (
-              <div
-                id="souq-whatsapp-result"
-                className="rounded-[18px] glass-tile p-3 space-y-2 athar-fade-up"
-              >
-                <div className="flex items-start gap-2 text-[11.5px] font-semibold text-[#3C5022]">
-                  <CheckCircle2 className="w-4 h-4 text-[#4E8A35] shrink-0 mt-0.5" />
-                  <span className="leading-snug">
-                    {lang === 'ar' ? waResult.statusNote_ar : waResult.statusNote_en}
-                  </span>
-                </div>
-                {!waResult.ok && (
-                  <a
-                    id="souq-whatsapp-direct-link"
-                    href={waResult.fallbackUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="gold-pill w-full rounded-full py-2 px-4 text-xs font-bold flex items-center justify-center gap-1.5"
+            {contactPhone ? (
+              <>
+                <input
+                  id="souq-order-note"
+                  type="text"
+                  value={orderNote}
+                  onChange={(e) => setOrderNote(e.target.value)}
+                  placeholder={
+                    lang === 'ar'
+                      ? 'أضف ملاحظة للبائع أو وقت الاستلام (اختياري)...'
+                      : 'Add pickup time or note for the merchant (optional)...'
+                  }
+                  className="w-full glass-tile rounded-full px-3.5 py-2 text-xs text-[#352B1D] placeholder:text-[#86765C] focus:outline-none"
+                />
+
+                <div className="glass-tile rounded-full p-1">
+                  <button
+                    id="souq-whatsapp-order-btn"
+                    type="button"
+                    disabled={waSending}
+                    onClick={() => void handleSendOrderViaApi()}
+                    className="whatsapp-olive-pill w-full rounded-full py-3.5 px-5 text-[14.5px] font-bold flex items-center justify-center gap-2.5 disabled:opacity-70"
                   >
-                    <MessageCircle className="w-3.5 h-3.5" />
+                    {waSending ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : (
+                      <MessageCircle className="w-5 h-5" />
+                    )}
                     <span>
-                      {lang === 'ar'
-                        ? 'افتح الطلب الجاهز في واتساب الآن'
-                        : 'Open Pre-Filled Order in WhatsApp'}
+                      {apiLive
+                        ? lang === 'ar'
+                          ? 'أرسل الطلب عبر WhatsApp API'
+                          : 'Send Order via WhatsApp API'
+                        : copy.souq.chatWhatsappOrder}
+                      {chosenItems.length > 0 ? ` · AED ${totalAed}` : ''}
                     </span>
-                    <ExternalLink className="w-3 h-3 opacity-70" />
-                  </a>
+                  </button>
+                </div>
+
+                {waResult && (
+                  <div
+                    id="souq-whatsapp-result"
+                    className="rounded-[18px] glass-tile p-3 space-y-2 athar-fade-up"
+                  >
+                    <div className="flex items-start gap-2 text-[11.5px] font-semibold text-[#3C5022]">
+                      <CheckCircle2 className="w-4 h-4 text-[#4E8A35] shrink-0 mt-0.5" />
+                      <span className="leading-snug">
+                        {lang === 'ar' ? waResult.statusNote_ar : waResult.statusNote_en}
+                      </span>
+                    </div>
+                    {!waResult.ok && (
+                      <a
+                        id="souq-whatsapp-direct-link"
+                        href={waResult.fallbackUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="gold-pill w-full rounded-full py-2 px-4 text-xs font-bold flex items-center justify-center gap-1.5"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>
+                          {lang === 'ar'
+                            ? 'افتح الطلب الجاهز في واتساب الآن'
+                            : 'Open Pre-Filled Order in WhatsApp'}
+                        </span>
+                        <ExternalLink className="w-3 h-3 opacity-70" />
+                      </a>
+                    )}
+                  </div>
                 )}
-              </div>
+              </>
+            ) : (
+              <a
+                href={selectedStore.google_maps_url || googleMapsUrl(selectedStore.lat, selectedStore.lng)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="gold-pill w-full rounded-full py-3 px-4 text-xs font-bold flex items-center justify-center gap-2"
+              >
+                <span>
+                  {lang === 'ar'
+                    ? 'عرض الرقم والصور على خرائط Google'
+                    : 'View Contact & Photos on Google Maps'}
+                </span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
             )}
           </div>
         </div>
@@ -474,22 +522,31 @@ export const SouqView: React.FC = () => {
                 </div>
 
                 <div className="space-y-1 mt-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#4F422D]">
-                    <Phone className="w-3.5 h-3.5 text-[#7A6B46]" />
-                    <span dir="ltr">{store.phone_number}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#4F422D]">
-                    <MessageCircle className="w-3.5 h-3.5 text-[#5D7531]" />
-                    <span dir="ltr">{store.whatsapp_number}</span>
-                  </div>
+                  {store.phone_number && (
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#4F422D]">
+                      <Phone className="w-3.5 h-3.5 text-[#7A6B46]" />
+                      <span dir="ltr">{store.phone_number}</span>
+                    </div>
+                  )}
+                  {store.whatsapp_number && store.whatsapp_number !== store.phone_number && (
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#4F422D]">
+                      <MessageCircle className="w-3.5 h-3.5 text-[#5D7531]" />
+                      <span dir="ltr">{store.whatsapp_number}</span>
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#382C19]">
-                      <Star className="w-3.5 h-3.5 fill-[#DF9F2C] text-[#DF9F2C]" />
-                      {store.rating.toFixed(1)}
-                      <span className="font-normal text-[#6C5D45]">
-                        ({store.review_count} {copy.souq.reviews})
+                    <DataSourcePill source={store.data_source} lang={lang} />
+                    {store.rating != null && (
+                      <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#382C19]">
+                        <Star className="w-3.5 h-3.5 fill-[#DF9F2C] text-[#DF9F2C]" />
+                        {store.rating.toFixed(1)}
+                        {store.review_count > 0 && (
+                          <span className="font-normal text-[#6C5D45]">
+                            ({store.review_count} {copy.souq.reviews})
+                          </span>
+                        )}
                       </span>
-                    </span>
+                    )}
                     <CrowdPill
                       status={store.crowd_status}
                       lang={lang}
@@ -503,6 +560,9 @@ export const SouqView: React.FC = () => {
                 <img
                   src={store.image_url}
                   alt={lang === 'ar' ? store.name_ar : store.name_en}
+                  onError={(e) => {
+                    e.currentTarget.src = IMAGES.crafts;
+                  }}
                   className="w-full h-full object-cover"
                 />
                 <span className="absolute bottom-1.5 start-1.5 rounded-full bg-black/45 backdrop-blur-sm text-white text-[9.5px] font-semibold px-2 py-0.5">

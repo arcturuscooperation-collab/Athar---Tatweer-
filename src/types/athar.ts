@@ -50,11 +50,34 @@ export interface RestaurantMenuItem {
   category?: string;
 }
 
+export interface PlacePhoto {
+  url: string;
+  attribution?: string | null;
+  category?: string | null;
+  photoName?: string | null;
+}
+
+export interface PlaceReview {
+  author: string;
+  rating: number | null;
+  text: string;
+  relativeTime?: string | null;
+}
+
+export type PoiDataSource =
+  | 'google_places'
+  | 'serpapi_google_maps'
+  | 'osm'
+  | 'supabase'
+  | 'fallback';
+
 export interface Poi {
   id?: string;
   osm_id?: string | null;
+  google_place_id?: string | null;
+  serpapi_data_id?: string | null;
   slug: string;
-  data_source?: 'supabase' | 'osm' | 'google_places';
+  data_source?: PoiDataSource;
   name_en: string;
   name_ar: string;
   town: Town;
@@ -65,10 +88,20 @@ export interface Poi {
   short_description_ar: string;
   description_en: string;
   description_ar: string;
+  editorial_summary?: string | null;
   address_en?: string | null;
   address_ar?: string | null;
   google_maps_url?: string | null;
+  website_url?: string | null;
+  menu_url?: string | null;
   menu?: RestaurantMenuItem[];
+  photos?: PlacePhoto[];
+  menu_photos?: PlacePhoto[];
+  reviews?: PlaceReview[];
+  open_now?: boolean | null;
+  opening_hours_weekdays?: string[];
+  photo_attribution?: string | null;
+  fetched_at?: string | null;
   provenance_badge: ProvenanceBadge;
   provenance_note_en: string | null;
   provenance_note_ar: string | null;
@@ -128,6 +161,10 @@ export type UtilityType =
 
 export interface DesertUtility {
   slug: string;
+  data_source?: PoiDataSource;
+  google_place_id?: string | null;
+  google_maps_url?: string | null;
+  open_now?: boolean | null;
   name_en: string;
   name_ar: string;
   town: Town;
@@ -154,6 +191,12 @@ export interface DesertUtility {
 export interface SouqStore {
   slug: string;
   poi_id: string | null;
+  data_source?: PoiDataSource;
+  google_place_id?: string | null;
+  google_maps_url?: string | null;
+  website_url?: string | null;
+  photos?: PlacePhoto[];
+  open_now?: boolean | null;
   name_en: string;
   name_ar: string;
   town: Town;
@@ -162,13 +205,13 @@ export interface SouqStore {
   category_ar: string;
   description_en: string;
   description_ar: string;
-  phone_number: string;
-  whatsapp_number: string;
+  phone_number: string | null;
+  whatsapp_number: string | null;
   whatsapp_prefill_en: string;
   whatsapp_prefill_ar: string;
   provenance_badge: ProvenanceBadge;
   crowd_status: CrowdStatus;
-  rating: number;
+  rating: number | null;
   review_count: number;
   hours: string;
   hours_ar: string;
@@ -197,6 +240,11 @@ export interface SouqItem {
 
 export interface TransitRoute {
   slug: string;
+  data_source?: PoiDataSource;
+  google_place_id?: string | null;
+  google_maps_url?: string | null;
+  website_url?: string | null;
+  photos?: PlacePhoto[];
   town: Town;
   town_ar: string;
   route_type: 'Etihad Rail' | 'Intercity Bus' | 'Feeder Bus' | 'Shuttle' | 'Taxi' | 'Stay';

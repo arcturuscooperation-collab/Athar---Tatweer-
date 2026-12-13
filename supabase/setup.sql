@@ -781,3 +781,75 @@ ON CONFLICT (slug) DO UPDATE SET
     connections_en = EXCLUDED.connections_en,
     price_aed = EXCLUDED.price_aed,
     updated_at = NOW();
+
+-- =============================================================================
+-- 4. GOOGLE_PLACES_CACHE TABLE
+--    Persists authentic Google Places API (New) & SerpApi Google Maps records
+--    (real venue photos, menu photos, phone numbers, hours, ratings, reviews).
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS public.google_places_cache (
+    id                          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    google_place_id             TEXT NOT NULL UNIQUE,
+    serpapi_data_id             TEXT,
+    town                        TEXT NOT NULL CHECK (
+                                    town IN (
+                                        'Liwa', 'Al Ain', 'Abu Dhabi', 'Dubai',
+                                        'Sharjah', 'Fujairah', 'Ras Al Khaimah',
+                                        'Ajman', 'Umm Al Quwain'
+                                    )
+                                ),
+    town_ar                     TEXT NOT NULL,
+    entity_kind                 TEXT NOT NULL DEFAULT 'poi' CHECK (
+                                    entity_kind IN ('poi', 'store', 'stay', 'utility')
+                                ),
+    category                    TEXT NOT NULL,
+    category_ar                 TEXT NOT NULL,
+    name_en                     TEXT NOT NULL,
+    name_ar                     TEXT NOT NULL,
+    formatted_address           TEXT,
+    lat                         DOUBLE PRECISION NOT NULL CHECK (lat BETWEEN 22.0 AND 26.5),
+    lng                         DOUBLE PRECISION NOT NULL CHECK (lng BETWEEN 51.0 AND 56.5),
+    phone_number                TEXT,
+    website_url                 TEXT,
+    google_maps_url             TEXT,
+    menu_url                    TEXT,
+    rating                      NUMERIC(2,1) CHECK (rating IS NULL OR (rating BETWEEN 0.0 AND 5.0)),
+    review_count                INTEGER NOT NULL DEFAULT 0 CHECK (review_count >= 0),
+    price_level                 TEXT,
+    open_now                    BOOLEAN,
+    opening_hours_text          TEXT,
+    weekday_descriptions_json   JSONB NOT NULL DEFAULT '[]'::jsonb,
+    photos_json                 JSONB NOT NULL DEFAULT '[]'::jsonb,
+    menu_photos_json            JSONB NOT NULL DEFAULT '[]'::jsonb,
+    reviews_json                JSONB NOT NULL DEFAULT '[]'::jsonb,
+    editorial_summary           TEXT,
+    wheelchair_accessible       BOOLEAN,
+    provider                    TEXT NOT NULL DEFAULT 'google_places_api' CHECK (
+                                    provider IN ('google_places_api', 'serpapi_google_maps', 'hybrid_google')
+                                ),
+    fetched_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at                  TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '6 hours'),
+    created_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_gplaces_cache_town_kind
+    ON public.google_places_cache (town, entity_kind);
+CREATE INDEX IF NOT EXISTS idx_gplaces_cache_expires
+    ON public.google_places_cache (expires_at);
+
+DROP TRIGGER IF EXISTS trg_google_places_cache_updated_at ON public.google_places_cache;
+CREATE TRIGGER trg_google_places_cache_updated_at
+    BEFORE UPDATE ON public.google_places_cache
+    FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+ALTER TABLE public.google_places_cache ENABLE ROW LEVEL SECURITY;
+GRANT SELECT ON public.google_places_cache TO anon, authenticated;
+
+DROP POLICY IF EXISTS "Public read access on google_places_cache" ON public.google_places_cache;
+CREATE POLICY "Public read access on google_places_cache"
+    ON public.google_places_cache
+    FOR SELECT
+    TO anon, authenticated
+    USING (true);
+

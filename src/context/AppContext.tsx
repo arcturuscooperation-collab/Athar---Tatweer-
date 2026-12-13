@@ -19,6 +19,10 @@ import {
   getInitialWeather,
   type LiveTownWeather,
 } from '../services/weatherService';
+import {
+  enrichPoisWithWikimediaPhotos,
+  fetchWikimediaTownBanner,
+} from '../services/wikimediaPhotosService';
 import type {
   CrowdStatus,
   DesertUtility,
@@ -104,6 +108,9 @@ interface AppContextValue {
   dataSource: DataSourceMode;
   isLoadingOsm: boolean;
   osmLoadedCount: number;
+  googleLoadedCount: number;
+  googleProvider: 'google_places_api' | 'serpapi_google_maps' | 'hybrid_google' | null;
+  townBannerUrl: string | null;
   isOnline: boolean;
   refreshLiveData: () => Promise<void>;
   cyclePoiCrowdStatus: (slug: string) => void;
@@ -120,6 +127,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     () => getCachedBundle() || getSeedBundle()
   );
   const [osmByTown, setOsmByTown] = useState<Partial<Record<Town, UaeLivePlacesResult>>>({});
+  const [townBanners, setTownBanners] = useState<Partial<Record<Town, string>>>({});
   const [isLoadingOsm, setIsLoadingOsm] = useState(false);
   const [crowdOverrides, setCrowdOverrides] = useState(() => loadCrowdOverrides());
 
@@ -201,7 +209,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshLiveData = useCallback(async () => {
     const fresh = await fetchAtharLiveData();
-    setSupabaseBundle(fresh);
+    const enrichedPois = await enrichPoisWithWikimediaPhotos(fresh.pois);
+    setSupabaseBundle({ ...fresh, pois: enrichedPois });
   }, []);
 
   const refreshWeather = useCallback(async (targetTown?: Town) => {
@@ -224,10 +233,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     void refreshWeather(town);
   }, [refreshLiveData]);
 
-  // Dynamically fetch live Nominatim + Overpass UAE places whenever selected town changes
+  // Dynamically fetch live Google Places + Nominatim/Overpass + Wikimedia banner whenever town changes
   useEffect(() => {
     let cancelled = false;
     setIsLoadingOsm(true);
+
+    void fetchWikimediaTownBanner(town).then((url) => {
+      if (!cancelled && url) {
+        setTownBanners((prev) => ({ ...prev, [town]: url }));
+      }
+    });
 
     void fetchLiveUaeTownPlaces(town, {
       pois: supabaseBundle.pois,
@@ -281,7 +296,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     document.documentElement.dataset.theme = theme;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', isDarkMode ? '#1D150E' : '#EFE5D3');
+      metaTheme.setAttribute('content', isDarkMode ? '#100B07' : '#EFE5D3');
     }
     try {
       localStorage.setItem(THEME_KEY, theme);
@@ -314,7 +329,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [bookings]);
 
-  // Layer existing Supabase records ON TOP of live Nominatim + Overpass OSM results
+  // Layer Google Places (primary when active) + Supabase verified records + live OSM results
   const dataBundle = useMemo<AtharLiveBundle>(() => {
     const activeOsm = osmByTown[town];
     const extraPois = activeOsm?.pois || [];
@@ -323,12 +338,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const extraItems = activeOsm?.storeItems || [];
     const extraStays = activeOsm?.stays || [];
 
-    const mergedPois = [...supabaseBundle.pois, ...extraPois].map((p) => ({
+    const googlePois = extraPois.filter(
+      (p) => p.data_source === 'google_places' || p.data_source === 'serpapi_google_maps'
+    );
+    const otherExtraPois = extraPois.filter(
+      (p) => p.data_source !== 'google_places' && p.data_source !== 'serpapi_google_maps'
+    );
+
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const googlePoiNames = new Set(googlePois.map((p) => norm(p.name_en)));
+
+    const googleStores = extraStores.filter(
+      (s) => s.data_source === 'google_places' || s.data_source === 'serpapi_google_maps'
+    );
+    const otherExtraStores = extraStores.filter(
+      (s) => s.data_source !== 'google_places' && s.data_source !== 'serpapi_google_maps'
+    );
+    const googleStoreNames = new Set(googleStores.map((s) => norm(s.name_en)));
+
+    const filteredSupabasePois = supabaseBundle.pois.filter(
+      (p) => p.town !== town || !googlePoiNames.has(norm(p.name_en))
+    );
+    const filteredSupabaseStores = supabaseBundle.stores.filter(
+      (s) => s.town !== town || !googleStoreNames.has(norm(s.name_en))
+    );
+
+    const mergedPois = [...googlePois, ...filteredSupabasePois, ...otherExtraPois].map((p) => ({
       ...p,
       crowd_status: crowdOverrides.pois[p.slug] || p.crowd_status,
     }));
 
-    const mergedStores = [...supabaseBundle.stores, ...extraStores].map((s) => ({
+    const mergedStores = [...googleStores, ...filteredSupabaseStores, ...otherExtraStores].map((s) => ({
       ...s,
       crowd_status: crowdOverrides.stores[s.slug] || s.crowd_status,
     }));
@@ -336,10 +376,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return {
       ...supabaseBundle,
       pois: mergedPois,
-      utilities: [...supabaseBundle.utilities, ...extraUtils],
+      utilities: [...extraUtils.filter((u) => u.data_source === 'google_places' || u.data_source === 'serpapi_google_maps'), ...supabaseBundle.utilities, ...extraUtils.filter((u) => u.data_source !== 'google_places' && u.data_source !== 'serpapi_google_maps')],
       stores: mergedStores,
       items: [...supabaseBundle.items, ...extraItems],
-      transit: [...supabaseBundle.transit, ...extraStays],
+      transit: [...extraStays.filter((r) => r.data_source === 'google_places' || r.data_source === 'serpapi_google_maps'), ...supabaseBundle.transit, ...extraStays.filter((r) => r.data_source !== 'google_places' && r.data_source !== 'serpapi_google_maps')],
     };
   }, [supabaseBundle, osmByTown, town, crowdOverrides]);
 
@@ -485,6 +525,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const osmLoadedCount = osmByTown[town]?.osmElementCount || 0;
+  const googleLoadedCount = osmByTown[town]?.googleLoadedCount || 0;
+  const googleProvider = osmByTown[town]?.googleProvider || null;
+  const townBannerUrl = townBanners[town] || null;
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -530,6 +573,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       dataSource: dataBundle.source,
       isLoadingOsm,
       osmLoadedCount,
+      googleLoadedCount,
+      googleProvider,
+      townBannerUrl,
       isOnline,
       refreshLiveData,
       cyclePoiCrowdStatus,
@@ -555,6 +601,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       dataBundle,
       isLoadingOsm,
       osmLoadedCount,
+      googleLoadedCount,
+      googleProvider,
+      townBannerUrl,
       isOnline,
       refreshLiveData,
       cyclePoiCrowdStatus,

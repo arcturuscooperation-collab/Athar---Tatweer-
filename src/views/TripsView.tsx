@@ -593,6 +593,9 @@ export const TripsView: React.FC = () => {
                     <img
                       src={stay.image_url}
                       alt={lang === 'ar' ? stay.title_ar : stay.title_en}
+                      onError={(e) => {
+                        e.currentTarget.src = IMAGES.resort;
+                      }}
                       className="w-full h-full object-cover"
                     />
                   </div>
@@ -616,10 +619,11 @@ export const TripsView: React.FC = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#5F503A]">
-                      {stay.rating && (
+                      {stay.rating != null && (
                         <span className="inline-flex items-center gap-0.5 font-bold text-[#352A18]">
                           <Star className="w-3.5 h-3.5 fill-[#DF9F2C] text-[#DF9F2C]" />
-                          {stay.rating.toFixed(1)} ({stay.review_count.toLocaleString()})
+                          {stay.rating.toFixed(1)}
+                          {stay.review_count > 0 ? ` (${stay.review_count.toLocaleString()})` : ''}
                         </span>
                       )}
                       {stay.distance_to_landmark_en && (
@@ -632,10 +636,18 @@ export const TripsView: React.FC = () => {
 
                     <div className="flex items-center justify-between pt-1">
                       <div className="text-[14px] font-extrabold text-[#312615]">
-                        AED {stay.price_aed.toLocaleString()}{' '}
-                        <span className="text-[11px] font-normal text-[#6C5D45]">
-                          {copy.trips.perNight}
-                        </span>
+                        {stay.price_aed > 0 ? (
+                          <>
+                            AED {stay.price_aed.toLocaleString()}{' '}
+                            <span className="text-[11px] font-normal text-[#6C5D45]">
+                              {copy.trips.perNight}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-[11.5px] font-semibold text-[#6C5D45]">
+                            {lang === 'ar' ? stay.price_unit_ar : stay.price_unit_en}
+                          </span>
+                        )}
                       </div>
                       <button
                         type="button"
