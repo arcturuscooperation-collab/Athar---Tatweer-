@@ -12,8 +12,10 @@ export type Town =
 export type TabId = 'trips' | 'souq' | 'explore' | 'guide' | 'sos';
 export type ExploreSubView = 'overview' | 'places' | 'map' | 'heritage' | 'food' | 'live';
 export type ProvenanceBadge = 'Verified' | 'Private Farm Boundary' | 'Unconfirmed';
-export type CrowdStatus = 'Quiet' | 'Moderate' | 'Busy';
-export type VehicleTier = 1 | 2 | 3 | 4;
+/** 'Unknown' = no crowd report yet; never shown as a real level. */
+export type CrowdStatus = 'Unknown' | 'Quiet' | 'Moderate' | 'Busy';
+/** 0 = road access not yet surveyed. Never treat 0 as sedan-safe. */
+export type VehicleTier = 0 | 1 | 2 | 3 | 4;
 
 export interface PlaceMetadata {
   id?: string;
@@ -102,6 +104,8 @@ export interface Poi {
   opening_hours_weekdays?: string[];
   photo_attribution?: string | null;
   fetched_at?: string | null;
+  /** True when the place comes from the snapshot built into the app rather than a live fetch. */
+  from_bundled_snapshot?: boolean;
   provenance_badge: ProvenanceBadge;
   provenance_note_en: string | null;
   provenance_note_ar: string | null;
@@ -190,6 +194,10 @@ export interface DesertUtility {
 
 export interface SouqStore {
   slug: string;
+  /** When this listing was fetched from Google (absent for curated stores). */
+  fetched_at?: string | null;
+  /** True when the listing comes from the snapshot built into the app rather than a live fetch. */
+  from_bundled_snapshot?: boolean;
   poi_id: string | null;
   data_source?: PoiDataSource;
   google_place_id?: string | null;

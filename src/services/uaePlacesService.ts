@@ -48,6 +48,8 @@ export interface UaeLivePlacesResult {
   osmElementCount: number;
   googleLoadedCount: number;
   googleProvider: 'google_places_api' | 'serpapi_google_maps' | 'hybrid_google' | null;
+  googleDataFetchedAt?: string | null;
+  googleIsBundledSnapshot?: boolean;
   fetchedAt: number;
 }
 
@@ -77,6 +79,8 @@ function sanitizePhone(raw?: string): string | null {
 
 function tierLabel(tier: VehicleTier): { en: string; ar: string } {
   switch (tier) {
+    case 0:
+      return { en: 'Road access not yet surveyed', ar: 'لم يتم مسح الطريق بعد' };
     case 1:
       return { en: 'Tier 1: Normal Sedan', ar: 'المستوى 1: سيارة صالون عادية' };
     case 2:
@@ -617,7 +621,7 @@ export async function fetchLiveUaeTownPlaces(
         whatsapp_prefill_en: `Hello ${rawEn}, I found your shop on Athar in ${town} and would like to inquire about ordering.`,
         whatsapp_prefill_ar: `مرحباً ${rawAr}، تعرفت على متجركم عبر تطبيق أثر في ${townMeta.label_ar} وأود الاستفسار عن الطلب.`,
         provenance_badge: meta?.provenance_badge || 'Unconfirmed',
-        crowd_status: meta?.crowd_status || 'Quiet',
+        crowd_status: meta?.crowd_status || 'Unknown',
         rating: null,
         review_count: 0,
         hours,
@@ -679,7 +683,7 @@ export async function fetchLiveUaeTownPlaces(
                 : 'تراث ومعلم';
 
       // Layer Supabase place_metadata if matched!
-      const tier: VehicleTier = meta?.vehicle_tier || (townMeta.isDesert && isViewpoint ? 2 : 1);
+      const tier: VehicleTier = meta?.vehicle_tier ?? 0;
       const tLabel = tierLabel(tier);
       const stepFree = meta ? meta.step_free : wheelchairYes;
       const cuisine = tags.cuisine ? tags.cuisine.split(';')[0].replace(/_/g, ' ') : isFood ? 'Emirati & Regional' : isCafe ? 'Arabic Coffee & Cafe' : null;
@@ -732,7 +736,7 @@ export async function fetchLiveUaeTownPlaces(
         vehicle_tier: tier,
         vehicle_tier_label_en: tLabel.en,
         vehicle_tier_label_ar: tLabel.ar,
-        crowd_status: meta?.crowd_status || 'Quiet',
+        crowd_status: meta?.crowd_status || 'Unknown',
         entry_fee: isFood || isCafe ? 'Menu pricing' : 'Check on site',
         entry_fee_ar: isFood || isCafe ? 'حسب القائمة' : 'تحقق في الموقع',
         entry_fee_aed: 0,
@@ -870,6 +874,8 @@ export async function fetchLiveUaeTownPlaces(
     osmElementCount: elements.length + googleBundle.totalCount,
     googleLoadedCount: googleBundle.totalCount,
     googleProvider: googleBundle.provider,
+    googleDataFetchedAt: googleBundle.dataFetchedAt ?? null,
+    googleIsBundledSnapshot: googleBundle.isBundledSnapshot ?? false,
     fetchedAt: googleBundle.totalCount > 0 ? googleBundle.fetchedAt : cachedAt,
   };
 }

@@ -120,7 +120,7 @@ function buildGroundedItinerary(
   const sunset = pickDistinct(
     [
       opts?.familyOnly
-        ? townPois.find((p) => (p.category === 'Viewpoint' || p.is_stargazing_spot) && p.vehicle_tier <= 2)
+        ? townPois.find((p) => (p.category === 'Viewpoint' || p.is_stargazing_spot) && p.vehicle_tier >= 1 && p.vehicle_tier <= 2)
         : townPois.find((p) => p.category === 'Viewpoint' || p.category === 'Desert' || p.is_stargazing_spot),
       townPois.find((p) => p.category === 'Viewpoint' || p.category === 'Desert'),
       townPois[townPois.length - 1],

@@ -276,8 +276,16 @@ export const SosView: React.FC = () => {
           ? allUaeUtilities.filter((u) => u.town === town)
           : allUaeUtilities;
 
-    const findNearestByType = (type: DesertUtility['utility_type']): CachedUtilityRef | null => {
-      const matches = pool.filter((u) => u.utility_type === type);
+    const findNearestByType = (
+      type: DesertUtility['utility_type'],
+      preferEmergency = false
+    ): CachedUtilityRef | null => {
+      let matches = pool.filter((u) => u.utility_type === type);
+      // In an emergency, route to a hospital with an emergency department rather than a small clinic, when one is known
+      if (preferEmergency) {
+        const withEr = matches.filter((u) => u.has_trauma_er);
+        if (withEr.length > 0) matches = withEr;
+      }
       if (matches.length === 0) return null;
       const best = [...matches].sort(
         (a, b) =>
@@ -295,7 +303,7 @@ export const SosView: React.FC = () => {
       };
     };
 
-    const seha = findNearestByType('SEHA Hospital') || cachedSnapshot?.nearestSeha || null;
+    const seha = findNearestByType('SEHA Hospital', true) || cachedSnapshot?.nearestSeha || null;
     const adnoc = findNearestByType('ADNOC Fuel') || cachedSnapshot?.nearestAdnoc || null;
 
     const prioritized = [...pool].sort(
@@ -450,14 +458,14 @@ export const SosView: React.FC = () => {
     lang === 'ar'
       ? `🚨 نداء طوارئ عبر تطبيق أثر (Athar SOS)\nموقعي المباشر: ${coordString}\nأقرب معلم: ${
           nearestLandmark?.name_ar || town
-        }\nأقرب مستشفى صحة: ${nearestSeha?.name_ar || 'مستشفى صحة'} (${
+        }\nأقرب مستشفى: ${nearestSeha?.name_ar || 'مستشفى'} (${
           nearestSeha ? `${nearestSeha.distKm.toFixed(1)} كم` : ''
         })\nأقرب محطة أدنوك: ${nearestAdnoc?.name_ar || 'محطة أدنوك'} (${
           nearestAdnoc ? `${nearestAdnoc.distKm.toFixed(1)} كم` : ''
         })\nرابط الخريطة: ${googleMapsUrl(coords.lat, coords.lng)}`
       : `🚨 ATHAR DESERT SOS EMERGENCY\nMy GPS: ${coordString}\nNearest landmark: ${
           nearestLandmark?.name_en || town
-        }\nNearest SEHA Hospital: ${nearestSeha?.name_en || 'SEHA Hospital'} (${
+        }\nNearest hospital: ${nearestSeha?.name_en || 'Hospital'} (${
           nearestSeha ? `${nearestSeha.distKm.toFixed(1)} km` : ''
         })\nNearest ADNOC Station: ${nearestAdnoc?.name_en || 'ADNOC'} (${
           nearestAdnoc ? `${nearestAdnoc.distKm.toFixed(1)} km` : ''
@@ -658,8 +666,8 @@ export const SosView: React.FC = () => {
             <WifiOff className="w-4 h-4 text-[#F3BE63] shrink-0" />
             <span>
               {lang === 'ar'
-                ? 'وضع عدم الاتصال نشط — إحداثيات GPS وأقرب مستشفى صحة ومحطة أدنوك محفوظة على جهازك.'
-                : 'Offline Mode Active — GPS, nearest SEHA hospital & ADNOC station are cached on-device.'}
+                ? 'وضع عدم الاتصال نشط — إحداثيات GPS وأقرب مستشفى ومحطة أدنوك محفوظة على جهازك.'
+                : 'Offline Mode Active — GPS, nearest hospital & ADNOC station are cached on-device.'}
             </span>
           </div>
         )}
@@ -974,7 +982,7 @@ export const SosView: React.FC = () => {
                   <HeartPulse className="w-4 h-4 text-[#C62828] shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <div className="text-[9.5px] font-bold uppercase text-[#8A3B22]">
-                      {lang === 'ar' ? 'أقرب مستشفى صحة' : 'Nearest SEHA'}
+                      {lang === 'ar' ? 'أقرب مستشفى' : 'Nearest hospital'}
                     </div>
                     <div className="text-[11px] font-bold text-[#312615] truncate">
                       {lang === 'ar' ? nearestSeha.name_ar : nearestSeha.name_en}

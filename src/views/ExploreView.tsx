@@ -40,6 +40,7 @@ import { googleMapsDirectionsUrl, haversineKm, TOWN_COORDS } from '../data/datas
 import { IMAGES } from '../data/images';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import { getCopy } from '../i18n/translations';
+import { isFreshFetch, savedDateLabel } from '../lib/freshness';
 import { computeSafeExitCountdown, formatUaeGstTime } from '../services/weatherService';
 import { AtharBrandHeader } from '../components/AtharBrandHeader';
 import {
@@ -142,6 +143,8 @@ export const ExploreView: React.FC = () => {
     isLoadingOsm,
     osmLoadedCount,
     googleLoadedCount,
+    googleDataFetchedAt,
+    googleDataIsBundled,
     townBannerUrl,
     cyclePoiCrowdStatus,
   } = useApp();
@@ -486,7 +489,7 @@ export const ExploreView: React.FC = () => {
                   <div className="rounded-full px-2.5 py-1 text-[10px] font-bold text-[#3B301D] bg-[#FCF8EF]/95 border border-white/85 shadow-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        googleLoadedCount > 0 || dataSource === 'supabase'
+                        (googleLoadedCount > 0 && (!googleDataIsBundled && isFreshFetch(googleDataFetchedAt))) || dataSource === 'supabase'
                           ? 'bg-[#4E8A35]'
                           : isLoadingOsm
                             ? 'bg-[#D69628]'
@@ -495,9 +498,13 @@ export const ExploreView: React.FC = () => {
                     />
                     <span>
                       {googleLoadedCount > 0
-                        ? lang === 'ar'
-                          ? `مباشر · Google (${googleLoadedCount})`
-                          : `Live · Google (${googleLoadedCount})`
+                        ? (!googleDataIsBundled && isFreshFetch(googleDataFetchedAt))
+                          ? lang === 'ar'
+                            ? `مباشر · Google (${googleLoadedCount})`
+                            : `Live · Google (${googleLoadedCount})`
+                          : lang === 'ar'
+                            ? `محفوظ ${savedDateLabel(googleDataFetchedAt, lang) ?? ''} · Google (${googleLoadedCount})`
+                            : `Saved ${savedDateLabel(googleDataFetchedAt, lang) ?? ''} · Google (${googleLoadedCount})`
                         : isLoadingOsm
                           ? lang === 'ar'
                             ? 'جارٍ مزامنة البيانات...'
@@ -538,9 +545,14 @@ export const ExploreView: React.FC = () => {
                       <h1 className="text-[20px] font-bold text-[#322717]">
                         {copy.explore.todayIn} {townLabel}
                       </h1>
-                      {weather.isLive && (
+                      {weather.isLive ? (
                         <span className="rounded-full bg-[#EDF3E4] border border-[#C3D2A5] px-2 py-0.5 text-[9.5px] font-bold text-[#3C5022]">
                           {lang === 'ar' ? 'مباشر' : 'Open-Meteo'}
+                        </span>
+                      ) : (
+                        // Shown whenever live weather could not be fetched: the numbers below are typical values or an older reading
+                        <span className="rounded-full bg-[#F3EEE4] border border-[#CFC3AA] px-2 py-0.5 text-[9.5px] font-bold text-[#5E513C]">
+                          {lang === 'ar' ? 'تقديري · غير مباشر' : 'Estimated · not live'}
                         </span>
                       )}
                     </div>
@@ -806,7 +818,7 @@ export const ExploreView: React.FC = () => {
                           {lang === 'ar' ? poi.name_ar : poi.name_en}
                         </h3>
                         <div className="flex flex-wrap items-center gap-1">
-                          <DataSourcePill source={poi.data_source} lang={lang} />
+                          <DataSourcePill source={poi.data_source} lang={lang} fetchedAt={poi.fetched_at} bundled={poi.from_bundled_snapshot} />
                           <ProvenancePill badge={poi.provenance_badge} lang={lang} />
                           <CrowdPill
                             status={poi.crowd_status}
@@ -892,7 +904,7 @@ export const ExploreView: React.FC = () => {
                           <MapPin className="w-3 h-3 text-[#9B6E24]" />
                           {dist.toFixed(1)} km
                         </span>
-                        <DataSourcePill source={poi.data_source} lang={lang} />
+                        <DataSourcePill source={poi.data_source} lang={lang} fetchedAt={poi.fetched_at} bundled={poi.from_bundled_snapshot} />
                         <OpenStatusPill openNow={poi.open_now} lang={lang} />
                         <ProvenancePill badge={poi.provenance_badge} lang={lang} />
                         <CrowdPill
