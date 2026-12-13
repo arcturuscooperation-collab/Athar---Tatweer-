@@ -63,7 +63,7 @@ function DeterministicQr({ code }: { code: string }) {
 }
 
 export const TripsView: React.FC = () => {
-  const { lang, isRtl, town, setTown, bookings, addBooking, askAthar, transitRoutes } = useApp();
+  const { lang, isRtl, town, setTown, bookings, addBooking, askAthar, transitRoutes, townBannerUrl } = useApp();
   const copy = getCopy(lang);
 
   const [mode, setMode] = useState<'travel' | 'stay'>('travel');
@@ -282,11 +282,12 @@ export const TripsView: React.FC = () => {
         {/* Hero Title + Scenic Fort Backdrop matching Page 17 */}
         <div className="relative rounded-[26px] overflow-hidden p-4 border border-white/75 shadow-glass">
           <img
-            src={town === 'Liwa' ? IMAGES.dunes : IMAGES.fort}
+            src={townBannerUrl || (town === 'Liwa' ? IMAGES.dunes : IMAGES.fort)}
             alt=""
+            referrerPolicy="no-referrer"
             className="absolute inset-0 w-full h-full object-cover opacity-35"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#F5ECDC]/85 via-[#F3E7D1]/70 to-[#EFE2C8]/92" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#F5ECDC]/85 via-[#F3E7D1]/70 to-[#EFE2C8]/95" />
 
           <div className="relative z-10">
             <h1 className="text-[28px] font-extrabold text-[#312615] leading-tight">

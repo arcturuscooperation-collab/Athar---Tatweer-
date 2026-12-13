@@ -11,6 +11,11 @@ import {
   type DataSourceMode,
 } from '../services/atharDataService';
 import {
+  getAllSnapshotGoogleStores,
+  getGoogleTownHeroPhoto,
+  getSynchronousGoogleTownBundle,
+} from '../services/googlePlacesService';
+import {
   fetchLiveUaeTownPlaces,
   type UaeLivePlacesResult,
 } from '../services/uaePlacesService';
@@ -233,10 +238,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     void refreshWeather(town);
   }, [refreshLiveData]);
 
-  // Dynamically fetch live Google Places + Nominatim/Overpass + Wikimedia banner whenever town changes
+  // Synchronous Frame-0 Google Places & SerpApi Menu data for the active town (zero async flash, zero "Offline Cached")
+  const syncGoogleBundle = useMemo(
+    () => getSynchronousGoogleTownBundle(town, supabaseBundle.placeMetadata),
+    [town, supabaseBundle.placeMetadata]
+  );
+
+  // All real Google Souq stores across the UAE for cross-emirate category browsing (zero AI placeholders)
+  const allGoogleSnapshotStores = useMemo(
+    () => getAllSnapshotGoogleStores(supabaseBundle.placeMetadata),
+    [supabaseBundle.placeMetadata]
+  );
+
+  // Dynamically enrich in background without flickering loading badges when Google data is already loaded
   useEffect(() => {
     let cancelled = false;
-    setIsLoadingOsm(true);
+    const hasSyncGoogle = syncGoogleBundle.totalCount > 0;
+    if (!hasSyncGoogle) setIsLoadingOsm(true);
 
     void fetchWikimediaTownBanner(town).then((url) => {
       if (!cancelled && url) {
@@ -262,7 +280,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       cancelled = true;
     };
-  }, [town, supabaseBundle.syncedAt]);
+  }, [town, supabaseBundle.syncedAt, syncGoogleBundle.totalCount]);
 
   // Listen to browser online/offline transitions
   useEffect(() => {
@@ -329,23 +347,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [bookings]);
 
-  // Layer Google Places (primary when active) + Supabase verified records + live OSM results
+  // Layer REAL Google Places (synchronous Frame-0 primary) with Supabase Provenance/Tier/PoD metadata — zero AI-slop cards!
   const dataBundle = useMemo<AtharLiveBundle>(() => {
     const activeOsm = osmByTown[town];
-    const extraPois = activeOsm?.pois || [];
-    const extraUtils = activeOsm?.utilities || [];
-    const extraStores = activeOsm?.stores || [];
-    const extraItems = activeOsm?.storeItems || [];
-    const extraStays = activeOsm?.stays || [];
-
     const isGoogleSrc = (src?: string) =>
       src === 'google_places' || src === 'serpapi_google_maps';
 
-    const rawGooglePois = extraPois.filter((p) => isGoogleSrc(p.data_source));
-    const otherExtraPois = extraPois.filter((p) => !isGoogleSrc(p.data_source));
+    const asyncGooglePois = (activeOsm?.pois || []).filter((p) => isGoogleSrc(p.data_source));
+    const asyncGoogleStores = (activeOsm?.stores || []).filter((s) => isGoogleSrc(s.data_source));
+    const asyncGoogleUtils = (activeOsm?.utilities || []).filter((u) => isGoogleSrc(u.data_source));
+    const asyncGoogleStays = (activeOsm?.stays || []).filter((r) => isGoogleSrc(r.data_source));
+
+    const rawGooglePois = asyncGooglePois.length > 0 ? asyncGooglePois : syncGoogleBundle.pois;
+    const googleStores = asyncGoogleStores.length > 0 ? asyncGoogleStores : syncGoogleBundle.stores;
+    const googleUtils = asyncGoogleUtils.length > 0 ? asyncGoogleUtils : syncGoogleBundle.utilities;
+    const googleStays = asyncGoogleStays.length > 0 ? asyncGoogleStays : syncGoogleBundle.stays;
+
+    const otherExtraPois = (activeOsm?.pois || []).filter((p) => !isGoogleSrc(p.data_source));
+    const otherExtraStores = (activeOsm?.stores || []).filter((s) => !isGoogleSrc(s.data_source));
+    const otherExtraUtils = (activeOsm?.utilities || []).filter((u) => !isGoogleSrc(u.data_source));
+    const otherExtraStays = (activeOsm?.stays || []).filter((r) => !isGoogleSrc(r.data_source));
+    const extraItems = activeOsm?.storeItems || [];
 
     const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const matchPlace = (aName: string, aLat: number, aLng: number, bName: string, bLat?: number | null, bLng?: number | null) => {
+    const matchPlace = (
+      aName: string,
+      aLat: number,
+      aLng: number,
+      bName: string,
+      bLat?: number | null,
+      bLng?: number | null
+    ) => {
       const na = norm(aName);
       const nb = norm(bName);
       if (na && nb && (na === nb || (na.length >= 6 && nb.length >= 6 && (na.includes(nb) || nb.includes(na))))) {
@@ -360,7 +392,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     const townSupabasePois = supabaseBundle.pois.filter((p) => p.town === town);
-    const matchedSupaPoiSlugs = new Set<string>();
 
     // Layer Supabase curated heritage stories, 4-tier vehicle ratings, PoD specs & provenance onto matching Google POIs
     const googlePois = rawGooglePois.map((gp) => {
@@ -368,7 +399,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         matchPlace(gp.name_en, gp.lat, gp.lng, sp.name_en, sp.lat, sp.lng)
       );
       if (!match) return gp;
-      matchedSupaPoiSlugs.add(match.slug);
       return {
         ...gp,
         provenance_badge: match.provenance_badge || gp.provenance_badge,
@@ -396,55 +426,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     });
 
-    const googleStores = extraStores.filter((s) => isGoogleSrc(s.data_source));
-    const otherExtraStores = extraStores.filter((s) => !isGoogleSrc(s.data_source));
-    const googleStoreNames = new Set(googleStores.map((s) => norm(s.name_en)));
+    // When Google populated the active town (all 9 UAE towns), exclude AI-illustrated fallback records for that town!
+    const hasGooglePois = googlePois.length > 0;
+    const hasGoogleStores = googleStores.length > 0;
+    const hasGoogleUtils = googleUtils.length > 0;
+    const hasGoogleStays = googleStays.length > 0;
 
-    const googleUtils = extraUtils.filter((u) => isGoogleSrc(u.data_source));
-    const otherExtraUtils = extraUtils.filter((u) => !isGoogleSrc(u.data_source));
-
-    const googleStays = extraStays.filter((r) => isGoogleSrc(r.data_source));
-    const otherExtraStays = extraStays.filter((r) => !isGoogleSrc(r.data_source));
-
-    const filteredSupabasePois = supabaseBundle.pois.filter(
-      (p) => p.town !== town || !matchedSupaPoiSlugs.has(p.slug)
-    );
-    const filteredSupabaseStores = supabaseBundle.stores.filter(
-      (s) => s.town !== town || !googleStoreNames.has(norm(s.name_en))
-    );
-    const filteredSupabaseUtils = supabaseBundle.utilities.filter(
-      (u) =>
-        u.town !== town ||
-        !googleUtils.some((gu) => matchPlace(gu.name_en, gu.lat, gu.lng, u.name_en, u.lat, u.lng))
-    );
-    const filteredSupabaseTransit = supabaseBundle.transit.filter(
-      (r) =>
-        r.route_type !== 'Stay' ||
-        r.town !== town ||
-        !googleStays.some((gs) =>
-          matchPlace(gs.title_en, gs.lat || 0, gs.lng || 0, r.title_en, r.lat, r.lng)
-        )
-    );
-
-    const mergedPois = [...googlePois, ...filteredSupabasePois, ...otherExtraPois].map((p) => ({
+    const mergedPois = (
+      hasGooglePois
+        ? [...googlePois, ...supabaseBundle.pois.filter((p) => p.town !== town)]
+        : [...supabaseBundle.pois, ...otherExtraPois]
+    ).map((p) => ({
       ...p,
       crowd_status: crowdOverrides.pois[p.slug] || p.crowd_status,
     }));
 
-    const mergedStores = [...googleStores, ...filteredSupabaseStores, ...otherExtraStores].map((s) => ({
+    // Souq uses ONLY real Google stores across all 9 UAE towns (current town first) when available
+    const otherTownGoogleStores = allGoogleSnapshotStores.filter((s) => s.town !== town);
+    const mergedStores = (
+      hasGoogleStores || otherTownGoogleStores.length > 0
+        ? [...googleStores, ...otherTownGoogleStores]
+        : [...supabaseBundle.stores, ...otherExtraStores]
+    ).map((s) => ({
       ...s,
       crowd_status: crowdOverrides.stores[s.slug] || s.crowd_status,
     }));
 
+    const mergedUtilities = hasGoogleUtils
+      ? [...googleUtils, ...supabaseBundle.utilities.filter((u) => u.town !== town)]
+      : [...supabaseBundle.utilities, ...otherExtraUtils];
+
+    // Keep real transit schedules (Bus/Shuttle/Rail/Taxi), and show ONLY real Google stays for the active town
+    const nonStayTransit = supabaseBundle.transit.filter((r) => r.route_type !== 'Stay');
+    const otherTownStays = supabaseBundle.transit.filter(
+      (r) => r.route_type === 'Stay' && r.town !== town
+    );
+    const mergedTransit = hasGoogleStays
+      ? [...googleStays, ...nonStayTransit, ...otherTownStays]
+      : [...supabaseBundle.transit, ...otherExtraStays];
+
     return {
       ...supabaseBundle,
       pois: mergedPois,
-      utilities: [...googleUtils, ...filteredSupabaseUtils, ...otherExtraUtils],
+      utilities: mergedUtilities,
       stores: mergedStores,
       items: [...supabaseBundle.items, ...extraItems],
-      transit: [...googleStays, ...filteredSupabaseTransit, ...otherExtraStays],
+      transit: mergedTransit,
     };
-  }, [supabaseBundle, osmByTown, town, crowdOverrides]);
+  }, [supabaseBundle, osmByTown, town, crowdOverrides, syncGoogleBundle, allGoogleSnapshotStores]);
 
   const setLang = (l: Language) => setLangState(l);
   const toggleLang = () => setLangState((prev) => (prev === 'en' ? 'ar' : 'en'));
@@ -587,10 +616,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setBookings((prev) => [booking, ...prev]);
   };
 
-  const osmLoadedCount = osmByTown[town]?.osmElementCount || 0;
-  const googleLoadedCount = osmByTown[town]?.googleLoadedCount || 0;
-  const googleProvider = osmByTown[town]?.googleProvider || null;
-  const townBannerUrl = townBanners[town] || null;
+  const osmLoadedCount = osmByTown[town]?.osmElementCount || syncGoogleBundle.totalCount;
+  const googleLoadedCount = Math.max(
+    osmByTown[town]?.googleLoadedCount || 0,
+    syncGoogleBundle.totalCount
+  );
+  const googleProvider = osmByTown[town]?.googleProvider || syncGoogleBundle.provider || null;
+  const googleHeroPhoto = useMemo(() => getGoogleTownHeroPhoto(town), [town]);
+  const townBannerUrl = googleHeroPhoto || townBanners[town] || null;
 
   const value = useMemo<AppContextValue>(
     () => ({

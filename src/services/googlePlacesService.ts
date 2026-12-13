@@ -1,4 +1,5 @@
 import { haversineKm, TOWN_COORDS } from '../data/dataset';
+import staticGoogleSnapshotJson from '../data/googlePlacesSnapshot.json';
 import { IMAGES } from '../data/images';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from '../lib/supabase';
 import type {
@@ -13,8 +14,8 @@ import type {
   VehicleTier,
 } from '../types/athar';
 
-const GOOGLE_TOWN_CACHE_PREFIX = 'athar_gplaces_town_v3_';
-const GOOGLE_DETAIL_CACHE_PREFIX = 'athar_gplaces_detail_v3_';
+const GOOGLE_TOWN_CACHE_PREFIX = 'athar_gplaces_town_v4_';
+const GOOGLE_DETAIL_CACHE_PREFIX = 'athar_gplaces_detail_v4_';
 const GOOGLE_TOWN_TTL_MS = 30 * 60 * 1000; // 30 mins
 const GOOGLE_DETAIL_TTL_MS = 20 * 60 * 1000; // 20 mins
 
@@ -922,34 +923,82 @@ async function fetchDirectGoogleAllCategories(town: Town): Promise<RawCachedGoog
   return records;
 }
 
-let snapshotPromise: Promise<StaticSnapshotPayload | null> | null = null;
+const BUNDLED_SNAPSHOT = staticGoogleSnapshotJson as unknown as StaticSnapshotPayload;
 
-async function loadStaticGoogleSnapshot(): Promise<StaticSnapshotPayload | null> {
-  if (snapshotPromise) return snapshotPromise;
-  snapshotPromise = (async () => {
-    try {
-      const res = await fetch('./data/google-places-snapshot.json', {
-        headers: { Accept: 'application/json' },
-      });
-      if (!res.ok) return null;
-      const json = (await res.json()) as StaticSnapshotPayload;
-      if (json && typeof json.towns === 'object') return json;
-      return null;
-    } catch {
-      return null;
-    }
-  })();
-  return snapshotPromise;
-}
-
-async function readFromStaticGoogleSnapshot(town: Town): Promise<RawCachedGoogleRecord[]> {
-  const snap = await loadStaticGoogleSnapshot();
-  const list = snap?.towns?.[town];
+function readFromStaticGoogleSnapshotSync(town: Town): RawCachedGoogleRecord[] {
+  const list = BUNDLED_SNAPSHOT?.towns?.[town];
   return Array.isArray(list) ? list : [];
 }
 
+async function readFromStaticGoogleSnapshot(town: Town): Promise<RawCachedGoogleRecord[]> {
+  return readFromStaticGoogleSnapshotSync(town);
+}
+
+/**
+ * Synchronous Frame-0 town hydration from the bundled keyless Google Places & SerpApi Menu snapshot.
+ * Never depends on network fetch, never flashes "Offline Cached", and always computes live UAE open_now.
+ */
+export function getSynchronousGoogleTownBundle(
+  town: Town,
+  placeMetadata: PlaceMetadata[]
+): GoogleTownBundle {
+  const records = readFromStaticGoogleSnapshotSync(town);
+  if (records.length === 0) {
+    return {
+      pois: [],
+      stores: [],
+      stays: [],
+      utilities: [],
+      totalCount: 0,
+      provider: null,
+      fetchedAt: Date.now(),
+    };
+  }
+  return hydrateGoogleRecords(records, town, placeMetadata);
+}
+
+/**
+ * Synchronously pick a real, verified Google photograph for the active town's hero backdrop
+ * (prefers iconic Fort/Oasis/Heritage/Resort landmarks with highest review counts — zero AI art).
+ */
+export function getGoogleTownHeroPhoto(town: Town): string | null {
+  const records = readFromStaticGoogleSnapshotSync(town);
+  if (records.length === 0) return null;
+
+  const scenic = records
+    .filter(
+      (r) =>
+        (r.entity_kind === 'poi' || r.entity_kind === 'stay') &&
+        ['Fort', 'Oasis', 'Heritage', 'Museum', 'Viewpoint', 'Resort'].includes(r.category) &&
+        Array.isArray(r.photos_json) &&
+        r.photos_json.length > 0 &&
+        Boolean(r.photos_json[0]?.url)
+    )
+    .sort((a, b) => (b.review_count || 0) - (a.review_count || 0));
+
+  if (scenic[0]?.photos_json?.[0]?.url) return scenic[0].photos_json[0].url;
+
+  const anyPhoto = records.find(
+    (r) => Array.isArray(r.photos_json) && r.photos_json.length > 0 && Boolean(r.photos_json[0]?.url)
+  );
+  return anyPhoto?.photos_json?.[0]?.url || null;
+}
+
+/** All real Google Souq stores across all 9 UAE towns for rich category browsing with zero AI placeholders. */
+export function getAllSnapshotGoogleStores(placeMetadata: PlaceMetadata[]): SouqStore[] {
+  const all: SouqStore[] = [];
+  const towns = Object.keys(BUNDLED_SNAPSHOT?.towns || {}) as Town[];
+  for (const t of towns) {
+    const storeRecs = readFromStaticGoogleSnapshotSync(t).filter((r) => r.entity_kind === 'store');
+    if (storeRecs.length > 0) {
+      all.push(...hydrateGoogleRecords(storeRecs, t, placeMetadata).stores);
+    }
+  }
+  return all;
+}
+
 async function findSnapshotRecordForPoi(poi: Poi): Promise<RawCachedGoogleRecord | null> {
-  const list = await readFromStaticGoogleSnapshot(poi.town);
+  const list = readFromStaticGoogleSnapshotSync(poi.town);
   if (list.length === 0) return null;
   if (poi.google_place_id) {
     const byId = list.find((r) => r.google_place_id === poi.google_place_id);

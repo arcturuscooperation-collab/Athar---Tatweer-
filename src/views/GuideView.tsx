@@ -245,6 +245,7 @@ export const GuideView: React.FC = () => {
     addBooking,
     setActiveTab,
     dataBundle,
+    townBannerUrl,
   } = useApp();
   const copy = getCopy(lang);
   const currentMeta = TOWN_COORDS[town];
@@ -438,8 +439,9 @@ export const GuideView: React.FC = () => {
           <div className="relative px-4 space-y-2.5">
             <div className="absolute -top-16 inset-x-0 h-56 overflow-hidden pointer-events-none opacity-85">
               <img
-                src={town === 'Liwa' ? IMAGES.dunes : IMAGES.fort}
+                src={townBannerUrl || (town === 'Liwa' ? IMAGES.dunes : IMAGES.fort)}
                 alt=""
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
                 style={{
                   maskImage: 'linear-gradient(180deg, transparent 0%, black 35%, black 65%, transparent 100%)',
@@ -617,6 +619,7 @@ export const GuideView: React.FC = () => {
                           <img
                             src={stop.image_url}
                             alt={lang === 'ar' ? stop.title_ar : stop.title_en}
+                            referrerPolicy="no-referrer"
                             className="w-full h-full object-cover"
                           />
                         </div>

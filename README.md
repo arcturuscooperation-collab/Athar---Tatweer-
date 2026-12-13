@@ -127,7 +127,7 @@ One zero-install PWA with no app store and no sign-up wall that combines verifie
 Athar never AI-generates POI listings or fakes ratings/phone numbers. Its backend supports **Official Google Places API (New)** (`places.googleapis.com/v1`) and optional **SerpApi Google Maps Photos** (for dedicated Google Maps **Menu** tab photographs & menu links), cached inside Supabase `public.google_places_cache`:
 
 ### Option 1 — Keyless Verified Google Snapshot (`npm run snapshot:google`, active out of the box)
-All 9 UAE towns ship pre-synced in `public/data/google-places-snapshot.json` with real Google Places photos (resolved to keyless `googleusercontent.com` URIs), Arabic localized names & addresses, phone numbers, ratings, reviews, structured opening-hour periods (computed live in UAE GST time in the browser), and **SerpApi Google Maps Menu Photos** — with zero API keys in the client bundle. Refresh anytime:
+All 9 UAE towns ship pre-synced in `src/data/googlePlacesSnapshot.json` (statically bundled for Frame-0 loading) with real Google Places photos (resolved to keyless `googleusercontent.com` URIs), Arabic localized names & addresses, phone numbers, ratings, reviews, structured opening-hour periods (computed live in UAE GST time in the browser), and **SerpApi Google Maps Menu Photos** — with zero API keys in the client bundle. Refresh anytime:
 ```bash
 GOOGLE_MAPS_API_KEY="YOUR_KEY" \
 SERPAPI_KEY="YOUR_SERPAPI_KEY" \

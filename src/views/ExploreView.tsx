@@ -53,6 +53,75 @@ import {
 import { ExploreMap } from '../components/ExploreMap';
 import type { CrowdStatus } from '../types/athar';
 
+/** Isolated UAE GST clock pill — updates every 30s so ExploreView never re-renders or flickers. */
+const UaeClockPill: React.FC<{ lang: 'en' | 'ar' }> = React.memo(({ lang }) => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+  const timeText = useMemo(() => formatUaeGstTime(nowMs, lang), [nowMs, lang]);
+  return (
+    <div
+      id="uae-gst-clock"
+      className="rounded-full px-2.5 py-1 text-[10px] font-bold text-[#3B301D] bg-[#FCF8EF]/95 border border-white/85 shadow-sm inline-flex items-center gap-1 tabular-nums whitespace-nowrap shrink-0"
+    >
+      <Clock className="w-3 h-3 text-[#9B6E22] shrink-0" />
+      <span>{timeText} GST</span>
+    </div>
+  );
+});
+
+/** Isolated Pre-Sunset Safe-Exit countdown tile — 1s tick stays strictly inside this leaf node. */
+const SafeExitCountdownTile: React.FC<{
+  sunsetIso: string;
+  nextSunsetIso: string | null;
+  lang: 'en' | 'ar';
+  defaultTitle: string;
+}> = React.memo(({ sunsetIso, nextSunsetIso, lang, defaultTitle }) => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const safeExit = useMemo(
+    () => computeSafeExitCountdown(sunsetIso, nextSunsetIso, nowMs),
+    [sunsetIso, nextSunsetIso, nowMs]
+  );
+
+  const headline =
+    safeExit.status === 'exit_now'
+      ? lang === 'ar'
+        ? 'غادر الرمال الآن!'
+        : 'Exit Soft Sand Now'
+      : safeExit.status === 'after_sunset'
+        ? lang === 'ar'
+          ? 'بعد الغروب · طرق مرصوفة فقط'
+          : 'After Sunset · Paved Only'
+        : defaultTitle;
+
+  return (
+    <div
+      id="safe-exit-countdown-card"
+      className={`rounded-[15px] border px-3 py-2 flex items-center gap-2 ${
+        safeExit.status === 'exit_now'
+          ? 'bg-[#FBE2DA]/95 border-[#D8795B] text-[#7E2813]'
+          : 'bg-[#F8E7D2]/90 border-[#E2BE8D] text-[#5C3A14]'
+      }`}
+    >
+      <Sunset className="w-4 h-4 text-[#C45E2C] shrink-0" />
+      <div className="min-w-0">
+        <div className="text-[9.5px] font-semibold text-[#8A5422] truncate">{headline}</div>
+        <div className="text-xs font-extrabold tabular-nums truncate">{safeExit.formatted}</div>
+        <div className="text-[9.5px] opacity-80 truncate">
+          {lang === 'ar' ? `الغروب ${safeExit.sunsetLabel}` : `Sunset ${safeExit.sunsetLabel}`}
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export const ExploreView: React.FC = () => {
   const {
     lang,
@@ -84,7 +153,6 @@ export const ExploreView: React.FC = () => {
   const [showAllNearby, setShowAllNearby] = useState(false);
   const [storyIdx, setStoryIdx] = useState(0);
   const [expandedStory, setExpandedStory] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const exploreVoice = useVoiceInput({
     lang,
@@ -96,19 +164,6 @@ export const ExploreView: React.FC = () => {
       }
     },
   });
-
-  // Tick every second for the live Pre-Sunset Safe-Exit Countdown Timer & UAE GST clock
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  const safeExit = useMemo(
-    () => computeSafeExitCountdown(weather.sunsetIso, weather.nextSunsetIso, nowMs),
-    [weather.sunsetIso, weather.nextSunsetIso, nowMs]
-  );
-
-  const uaeLocalTime = useMemo(() => formatUaeGstTime(nowMs, lang), [nowMs, lang]);
 
   const townLabel = lang === 'ar' ? origin.label_ar : origin.label_en;
   const fallbackHeroImage =
@@ -136,18 +191,26 @@ export const ExploreView: React.FC = () => {
           p.short_description_en.toLowerCase().includes(q)
         );
       })
-      .sort(
-        (a, b) =>
+      .sort((a, b) => {
+        // Real Google POIs with photos first, then closest distance
+        const aGoogle = a.data_source === 'google_places' || a.data_source === 'serpapi_google_maps' ? 1 : 0;
+        const bGoogle = b.data_source === 'google_places' || b.data_source === 'serpapi_google_maps' ? 1 : 0;
+        if (aGoogle !== bGoogle) return bGoogle - aGoogle;
+        return (
           haversineKm(origin.lat, origin.lng, a.lat, a.lng) -
           haversineKm(origin.lat, origin.lng, b.lat, b.lng)
-      );
+        );
+      });
   }, [pois, town, podOnly, crowdFilter, searchQuery, origin.lat, origin.lng]);
 
   const heritageStories = useMemo(() => {
-    const local = pois.filter((p) => p.town === town && p.is_heritage_story);
-    const others = pois.filter((p) => p.town !== town && p.is_heritage_story);
-    if (local.length >= 3) return local;
-    return [...local, ...others.slice(0, Math.max(0, 4 - local.length))];
+    const local = pois.filter(
+      (p) =>
+        p.town === town &&
+        (p.is_heritage_story || ['Fort', 'Museum', 'Heritage', 'Oasis', 'Viewpoint'].includes(p.category))
+    );
+    if (local.length > 0) return local;
+    return pois.filter((p) => p.town === town).slice(0, 6);
   }, [pois, town]);
 
   const foodSpots = useMemo(() => {
@@ -165,8 +228,10 @@ export const ExploreView: React.FC = () => {
   }, [pois, town]);
 
   const happeningNow = useMemo(() => {
-    const live = pois.filter((p) => p.town === town && p.is_happening_now);
-    return live.length > 0 ? live : pois.filter((p) => p.is_happening_now);
+    const localActive = pois.filter((p) => p.town === town && (p.is_happening_now || p.open_now === true));
+    if (localActive.length > 0) return localActive.slice(0, 12);
+    const localAny = pois.filter((p) => p.town === town);
+    return localAny.slice(0, 10);
   }, [pois, town]);
 
   const quickActions: {
@@ -253,17 +318,6 @@ export const ExploreView: React.FC = () => {
   };
 
   const currentStory = heritageStories[storyIdx % Math.max(1, heritageStories.length)];
-
-  const safeExitHeadline =
-    safeExit.status === 'exit_now'
-      ? lang === 'ar'
-        ? 'غادر الرمال الآن!'
-        : 'Exit Soft Sand Now'
-      : safeExit.status === 'after_sunset'
-        ? lang === 'ar'
-          ? 'بعد الغروب · طرق مرصوفة فقط'
-          : 'After Sunset · Paved Only'
-        : copy.explore.safeExitTitle;
 
   return (
     <div className="pb-28">
@@ -427,27 +481,27 @@ export const ExploreView: React.FC = () => {
                 />
                 <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-transparent to-[#F4EAD8]" />
 
-                {/* Subtle Live Sync Status + UAE GST Clock Pill (top-start) */}
-                <div className="absolute top-3 start-3 flex flex-wrap items-center gap-1.5">
-                  <div className="glass-tile rounded-full px-2.5 py-1 text-[10px] font-bold text-[#3B301D] inline-flex items-center gap-1.5">
+                {/* Crisp, non-flickering Live Sync Status + isolated UAE GST Clock Pill (top-start) */}
+                <div className="absolute top-3 start-3 flex items-center gap-1.5 z-10">
+                  <div className="rounded-full px-2.5 py-1 text-[10px] font-bold text-[#3B301D] bg-[#FCF8EF]/95 border border-white/85 shadow-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
                     <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isLoadingOsm
-                          ? 'bg-[#D69628] animate-pulse'
-                          : googleLoadedCount > 0 || dataSource === 'supabase'
-                            ? 'bg-[#4E8A35]'
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        googleLoadedCount > 0 || dataSource === 'supabase'
+                          ? 'bg-[#4E8A35]'
+                          : isLoadingOsm
+                            ? 'bg-[#D69628]'
                             : 'bg-[#D69628]'
                       }`}
                     />
                     <span>
-                      {isLoadingOsm
+                      {googleLoadedCount > 0
                         ? lang === 'ar'
-                          ? 'جارٍ مزامنة البيانات...'
-                          : 'Syncing UAE Live...'
-                        : googleLoadedCount > 0
+                          ? `مباشر · Google (${googleLoadedCount})`
+                          : `Live · Google (${googleLoadedCount})`
+                        : isLoadingOsm
                           ? lang === 'ar'
-                            ? `مباشر · Google (${googleLoadedCount})`
-                            : `Live · Google (${googleLoadedCount})`
+                            ? 'جارٍ مزامنة البيانات...'
+                            : 'Syncing UAE Live...'
                           : osmLoadedCount > 0
                             ? lang === 'ar'
                               ? 'مباشر · الإمارات'
@@ -461,13 +515,7 @@ export const ExploreView: React.FC = () => {
                                 : 'Offline Cached'}
                     </span>
                   </div>
-                  <div
-                    id="uae-gst-clock"
-                    className="glass-tile rounded-full px-2.5 py-1 text-[10px] font-bold text-[#3B301D] inline-flex items-center gap-1 tabular-nums"
-                  >
-                    <Clock className="w-3 h-3 text-[#9B6E22]" />
-                    <span>{uaeLocalTime} GST</span>
-                  </div>
+                  <UaeClockPill lang={lang} />
                 </div>
 
                 {/* Town pin callout matching Page 4 */}
@@ -561,7 +609,7 @@ export const ExploreView: React.FC = () => {
                         {lang === 'ar' ? 'الشروق والغروب' : 'Sunrise & Sunset'}
                       </div>
                       <div className="text-xs font-bold text-[#322717] truncate tabular-nums">
-                        {weather.sunriseTime} · {safeExit.sunsetLabel}
+                        {weather.sunriseTime} · {computeSafeExitCountdown(weather.sunsetIso, weather.nextSunsetIso, Date.now()).sunsetLabel}
                       </div>
                       <div className="text-[9.5px] text-[#6B5B44] truncate">
                         {lang === 'ar'
@@ -668,27 +716,12 @@ export const ExploreView: React.FC = () => {
                       </div>
                     </div>
 
-                    <div
-                      id="safe-exit-countdown-card"
-                      className={`rounded-[15px] border px-3 py-2 flex items-center gap-2 ${
-                        safeExit.status === 'exit_now'
-                          ? 'bg-[#FBE2DA]/95 border-[#D8795B] text-[#7E2813]'
-                          : 'bg-[#F8E7D2]/90 border-[#E2BE8D] text-[#5C3A14]'
-                      }`}
-                    >
-                      <Sunset className="w-4 h-4 text-[#C45E2C] shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-[9.5px] font-semibold text-[#8A5422] truncate">
-                          {safeExitHeadline}
-                        </div>
-                        <div className="text-xs font-extrabold tabular-nums truncate">
-                          {safeExit.formatted}
-                        </div>
-                        <div className="text-[9.5px] opacity-80 truncate">
-                          {lang === 'ar' ? `الغروب ${safeExit.sunsetLabel}` : `Sunset ${safeExit.sunsetLabel}`}
-                        </div>
-                      </div>
-                    </div>
+                    <SafeExitCountdownTile
+                      sunsetIso={weather.sunsetIso}
+                      nextSunsetIso={weather.nextSunsetIso}
+                      lang={lang}
+                      defaultTitle={copy.explore.safeExitTitle}
+                    />
                   </div>
                 </div>
               </div>

@@ -504,21 +504,21 @@ html.dark [class*="text-[#465623]"] {
   color: #c5dc96;
 }
 
-/* Re-tint pale sand & translucent white pills/surfaces in dark mode */
+/* Re-tint pale sand & non-hover translucent white pills/surfaces in dark mode (never match hover:bg-white/*) */
 html.dark [class*="bg-[#FBF4E5]"],
 html.dark [class*="bg-[#EFE9D6]"],
 html.dark [class*="bg-[#FCF8EF]"],
 html.dark [class*="bg-[#FCF6E8]"],
 html.dark [class*="bg-[#F8E7D2]"],
 html.dark [class*="bg-[#FBF0D9]"],
-html.dark [class*="bg-white/55"],
-html.dark [class*="bg-white/60"],
-html.dark [class*="bg-white/70"],
-html.dark [class*="bg-white/75"],
-html.dark [class*="bg-white/80"],
-html.dark [class*="bg-white/85"],
-html.dark [class*="bg-white/90"] {
-  background-color: rgba(34, 24, 15, 0.88) !important;
+html.dark .bg-white\/55,
+html.dark .bg-white\/60,
+html.dark .bg-white\/70,
+html.dark .bg-white\/75,
+html.dark .bg-white\/80,
+html.dark .bg-white\/85,
+html.dark .bg-white\/90 {
+  background-color: rgba(34, 24, 15, 0.9) !important;
   border-color: rgba(226, 188, 122, 0.24) !important;
   color: #f2e4ca !important;
 }

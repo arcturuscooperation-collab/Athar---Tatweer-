@@ -464,7 +464,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
               href={isDining ? googleMapsMenuSearchUrl(poi.name_en, poi.town) : displayMapsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-1 min-w-[160px] glass-tile rounded-full py-2 px-3 text-[11.5px] font-bold text-[#352A18] inline-flex items-center justify-center gap-1.5 hover:bg-white/80"
+              className="flex-1 min-w-[160px] glass-tile rounded-full py-2 px-3 text-[11.5px] font-bold text-[#352A18] inline-flex items-center justify-center gap-1.5 hover:brightness-[1.03]"
             >
               <Camera className="w-3.5 h-3.5 text-[#9B6E22]" />
               <span className="truncate">

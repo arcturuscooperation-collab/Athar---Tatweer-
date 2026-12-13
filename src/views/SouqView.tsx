@@ -41,15 +41,15 @@ const CATEGORIES: { id: string; en: string; ar: string }[] = [
 function CategoryGlyph({ cat }: { cat: SouqStore['category'] }) {
   switch (cat) {
     case 'Crafts':
-      return <Palmtree className="w-5 h-5 text-[#66542B]" />;
+      return <Palmtree className="w-4 h-4 text-[#66542B] shrink-0" />;
     case 'Dates and Sweets':
-      return <Sparkles className="w-5 h-5 text-[#7A5B22]" />;
+      return <Sparkles className="w-4 h-4 text-[#7A5B22] shrink-0" />;
     case 'Perfume':
-      return <Sparkles className="w-5 h-5 text-[#8A6127]" />;
+      return <Sparkles className="w-4 h-4 text-[#8A6127] shrink-0" />;
     case 'Clothing':
-      return <Shirt className="w-5 h-5 text-[#6B5434]" />;
+      return <Shirt className="w-4 h-4 text-[#6B5434] shrink-0" />;
     default:
-      return <UtensilsCrossed className="w-5 h-5 text-[#735428]" />;
+      return <UtensilsCrossed className="w-4 h-4 text-[#735428] shrink-0" />;
   }
 }
 
@@ -169,7 +169,7 @@ export const SouqView: React.FC = () => {
                 setSelectedStore(null);
                 setSelectedItemSlugs([]);
               }}
-              className="w-10 h-10 rounded-full bg-[#FCF8EF]/82 backdrop-blur-md border border-white/80 flex items-center justify-center text-[#352B1D] shadow-sm active:scale-95"
+              className="w-10 h-10 rounded-full bg-[#FCF8EF]/85 backdrop-blur-md border border-white/80 flex items-center justify-center text-[#352B1D] shadow-sm active:scale-95"
               aria-label="Back to Souq"
             >
               <ArrowLeft className={`w-5 h-5 ${isRtl ? 'rotate-180' : ''}`} />
@@ -186,7 +186,7 @@ export const SouqView: React.FC = () => {
               id="souq-detail-save"
               type="button"
               onClick={() => toggleSaveStore(selectedStore)}
-              className="w-10 h-10 rounded-full bg-[#FCF8EF]/82 backdrop-blur-md border border-white/80 flex items-center justify-center shadow-sm active:scale-95"
+              className="w-10 h-10 rounded-full bg-[#FCF8EF]/85 backdrop-blur-md border border-white/80 flex items-center justify-center shadow-sm active:scale-95"
               aria-label="Save store"
             >
               <Bookmark
@@ -247,6 +247,27 @@ export const SouqView: React.FC = () => {
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>
+
+            {selectedStore.photos && selectedStore.photos.length > 1 && (
+              <div className="flex gap-2 overflow-x-auto no-scrollbar mt-3 pt-2 border-t border-[#5B4728]/10">
+                {selectedStore.photos.map((ph, idx) => (
+                  <a
+                    key={`${ph.url}-${idx}`}
+                    href={ph.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 w-20 h-16 rounded-[12px] overflow-hidden border border-white/75 shadow-sm"
+                  >
+                    <img
+                      src={ph.url}
+                      alt={`${selectedStore.name_en} photo ${idx + 1}`}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Menu 2x2 Grid matching Page 15 (only shown when real/verified items exist) */}
@@ -295,7 +316,7 @@ export const SouqView: React.FC = () => {
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
                             title={lang === 'ar' ? 'اطلب هذا الصنف عبر واتساب' : 'Quick-order this item on WhatsApp'}
-                            className="absolute bottom-2 end-2 w-7 h-7 rounded-full bg-[#687939]/92 text-white flex items-center justify-center shadow border border-white/70 hover:brightness-110"
+                            className="absolute bottom-2 end-2 w-7 h-7 rounded-full bg-[#687939]/95 text-white flex items-center justify-center shadow border border-white/70 hover:brightness-110"
                             aria-label={`Order ${item.name_en} on WhatsApp`}
                           >
                             <MessageCircle className="w-3.5 h-3.5" />
@@ -498,7 +519,7 @@ export const SouqView: React.FC = () => {
           </div>
         </div>
 
-        {/* Store Cards matching Page 14 */}
+        {/* Store Cards matching Page 14 — fixed thumbnail dimensions for zero layout shift or flicker */}
         <div className="space-y-3">
           {stores.map((store) => (
             <div
@@ -507,13 +528,13 @@ export const SouqView: React.FC = () => {
                 setSelectedStore(store);
                 setSelectedItemSlugs([]);
               }}
-              className="glass-panel rounded-[24px] p-3 flex items-stretch gap-3 cursor-pointer transition hover:bg-white/60 active:scale-[0.99]"
+              className="glass-panel rounded-[24px] p-3 flex items-center gap-3 cursor-pointer transition-transform active:scale-[0.99]"
             >
-              <div className="flex-1 min-w-0 flex flex-col justify-between">
+              <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <CategoryGlyph cat={store.category} />
-                    <h2 className="font-bold text-[15.5px] text-[#312615] leading-snug truncate">
+                    <h2 className="font-bold text-[15px] text-[#312615] leading-snug truncate">
                       {lang === 'ar' ? store.name_ar : store.name_en}
                     </h2>
                   </div>
@@ -522,29 +543,21 @@ export const SouqView: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="space-y-1 mt-2">
+                <div className="space-y-1">
                   {store.phone_number && (
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#4F422D]">
-                      <Phone className="w-3.5 h-3.5 text-[#7A6B46]" />
-                      <span dir="ltr">{store.phone_number}</span>
-                    </div>
-                  )}
-                  {store.whatsapp_number && store.whatsapp_number !== store.phone_number && (
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#4F422D]">
-                      <MessageCircle className="w-3.5 h-3.5 text-[#5D7531]" />
-                      <span dir="ltr">{store.whatsapp_number}</span>
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#4F422D] truncate">
+                      <Phone className="w-3.5 h-3.5 text-[#7A6B46] shrink-0" />
+                      <span dir="ltr" className="truncate">{store.phone_number}</span>
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                     <DataSourcePill source={store.data_source} lang={lang} />
                     {store.rating != null && (
-                      <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#382C19]">
-                        <Star className="w-3.5 h-3.5 fill-[#DF9F2C] text-[#DF9F2C]" />
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#382C19] whitespace-nowrap">
+                        <Star className="w-3 h-3 fill-[#DF9F2C] text-[#DF9F2C]" />
                         {store.rating.toFixed(1)}
                         {store.review_count > 0 && (
-                          <span className="font-normal text-[#6C5D45]">
-                            ({store.review_count} {copy.souq.reviews})
-                          </span>
+                          <span className="font-normal text-[#6C5D45]">({store.review_count})</span>
                         )}
                       </span>
                     )}
@@ -557,17 +570,18 @@ export const SouqView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="w-[116px] rounded-[18px] overflow-hidden shrink-0 border border-white/75 shadow-sm relative">
+              <div className="w-[108px] h-[108px] rounded-[18px] overflow-hidden shrink-0 border border-white/75 shadow-sm relative bg-[#E6DAC2]">
                 <img
                   src={store.image_url}
                   alt={lang === 'ar' ? store.name_ar : store.name_en}
                   referrerPolicy="no-referrer"
+                  loading="lazy"
                   onError={(e) => {
                     e.currentTarget.src = IMAGES.crafts;
                   }}
                   className="w-full h-full object-cover"
                 />
-                <span className="absolute bottom-1.5 start-1.5 rounded-full bg-black/45 backdrop-blur-sm text-white text-[9.5px] font-semibold px-2 py-0.5">
+                <span className="absolute bottom-1.5 start-1.5 max-w-[96px] truncate rounded-full bg-black/55 text-white text-[9.5px] font-semibold px-2 py-0.5">
                   {lang === 'ar' ? store.town_ar : store.town}
                 </span>
               </div>

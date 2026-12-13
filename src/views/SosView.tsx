@@ -85,7 +85,7 @@ function writeOfflineSnapshot(snapshot: OfflineSosSnapshot) {
 }
 
 export const SosView: React.FC = () => {
-  const { lang, town, pois, utilities, isOnline } = useApp();
+  const { lang, town, pois, utilities, isOnline, townBannerUrl } = useApp();
   const copy = getCopy(lang);
   const townCoord = TOWN_COORDS[town];
 
@@ -362,8 +362,9 @@ export const SosView: React.FC = () => {
       <div className="pb-28 min-h-[calc(100dvh-20px)] relative overflow-hidden">
         <div className="absolute inset-x-0 top-0 h-72 pointer-events-none">
           <img
-            src={IMAGES.fort}
+            src={townBannerUrl || IMAGES.fort}
             alt=""
+            referrerPolicy="no-referrer"
             className="w-full h-full object-cover opacity-80"
             style={{
               maskImage: 'linear-gradient(180deg, black 40%, transparent 100%)',
@@ -490,8 +491,9 @@ export const SosView: React.FC = () => {
     <div className="pb-28 relative overflow-hidden">
       <div className="absolute inset-x-0 top-0 h-72 pointer-events-none">
         <img
-          src={IMAGES.fort}
+          src={townBannerUrl || IMAGES.fort}
           alt=""
+          referrerPolicy="no-referrer"
           className="w-full h-full object-cover opacity-55"
           style={{
             maskImage: 'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, black 40%, transparent 100%)',
@@ -602,8 +604,9 @@ export const SosView: React.FC = () => {
               aria-label="Open my coordinates in Google Maps"
             >
               <img
-                src={town === 'Liwa' ? IMAGES.dunes : IMAGES.oasis}
+                src={townBannerUrl || (town === 'Liwa' ? IMAGES.dunes : IMAGES.oasis)}
                 alt=""
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover opacity-85"
               />
               <div className="absolute inset-0 flex items-center justify-center">

@@ -81,7 +81,7 @@ if (targets.length === 0) {
   process.exit(1);
 }
 
-const OUT_PATH = path.resolve(process.cwd(), 'public/data/google-places-snapshot.json');
+const OUT_PATH = path.resolve(process.cwd(), 'src/data/googlePlacesSnapshot.json');
 
 function haversineKm(lat1, lng1, lat2, lng2) {
   const R = 6371;
@@ -391,11 +391,9 @@ async function fetchTownSnapshot(town) {
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
       // Strict UAE bounds
       if (lat < 22.4 || lat > 26.5 || lng < 51.4 || lng > 56.5) continue;
-      // Strict distance check so Dubai/Sharjah/Ajman/UAQ don't bleed into each other
+      // Strict distance check so neighboring cities (e.g. Al Ain vs Abu Dhabi city) never bleed
       const distKm = haversineKm(town.lat, town.lng, lat, lng);
-      const addrLower = (p.formattedAddress || '').toLowerCase();
-      const mentionsTown = addrLower.includes(town.id.toLowerCase());
-      if (distKm > town.maxDistKm && !mentionsTown) continue;
+      if (distKm > town.maxDistKm) continue;
       if (seenIds.has(p.id)) continue;
       seenIds.add(p.id);
 

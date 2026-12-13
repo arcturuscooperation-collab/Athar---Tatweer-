@@ -134,12 +134,12 @@ export const OpenStatusPill: React.FC<{ openNow?: boolean | null; lang: Language
 }) => {
   if (openNow !== true && openNow !== false) return null;
   return openNow ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[#5A752B]/92 text-white px-2 py-0.5 text-[10px] font-bold">
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#4A6421]/95 text-white px-2 py-0.5 text-[10px] font-bold shadow-sm">
       <span className="w-1.5 h-1.5 rounded-full bg-[#D9F99D]" />
       {lang === 'ar' ? 'مفتوح الآن' : 'Open now'}
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[#7A221B]/90 text-white px-2 py-0.5 text-[10px] font-bold">
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#7A221B]/95 text-white px-2 py-0.5 text-[10px] font-bold shadow-sm">
       <span className="w-1.5 h-1.5 rounded-full bg-[#FCA5A5]" />
       {lang === 'ar' ? 'مغلق الآن' : 'Closed'}
     </span>
