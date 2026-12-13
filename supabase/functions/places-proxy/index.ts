@@ -457,17 +457,18 @@ async function fetchSerpApiMenuAndPhotos(
         category: 'All',
       }));
 
-    // Step 2: If a dedicated "Menu" category exists on Google Maps, fetch its actual menu photos!
+    // Step 2: Query Google Maps "Menu" photo category directly (`CgIYIQ` is Google's canonical Menu category ID)
     const menuCat = (photosJson.categories || []).find((c) =>
       /menu|قائمة/i.test(c.title || '')
     );
+    const menuCategoryId = menuCat?.id || 'CgIYIQ';
 
     let menuPhotos: PhotoRecord[] = [];
-    if (menuCat?.id) {
+    {
       const menuUrlReq = new URL('https://serpapi.com/search.json');
       menuUrlReq.searchParams.set('engine', 'google_maps_photos');
       menuUrlReq.searchParams.set('data_id', dataId);
-      menuUrlReq.searchParams.set('category_id', menuCat.id);
+      menuUrlReq.searchParams.set('category_id', menuCategoryId);
       menuUrlReq.searchParams.set('hl', 'en');
       menuUrlReq.searchParams.set('api_key', serpApiKey);
 
@@ -481,7 +482,7 @@ async function fetchSerpApiMenuAndPhotos(
           .filter((p) => Boolean(p.image || p.thumbnail))
           .map((p) => ({
             url: p.image || p.thumbnail!,
-            attribution: p.user?.name || 'Google Maps Menu',
+            attribution: p.user?.name || 'Google Maps · Menu',
             category: 'Menu',
           }));
       }

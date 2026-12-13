@@ -28,6 +28,7 @@ import {
   fetchGooglePlaceDetails,
   googleMapsMenuSearchUrl,
   googleMapsPlaceSearchUrl,
+  pickTodayHours,
   type GooglePlaceLiveDetails,
 } from '../services/googlePlacesService';
 import {
@@ -109,7 +110,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
     (liveDetails?.weekday_descriptions?.length ? liveDetails.weekday_descriptions : poi.opening_hours_weekdays) ||
     [];
   const displayHours =
-    weekdayHours[0]?.replace(/^[A-Za-z]+:\s*/, '') || (lang === 'ar' ? poi.hours_ar : poi.hours);
+    pickTodayHours(weekdayHours) || (lang === 'ar' ? poi.hours_ar : poi.hours);
   const displayDescription =
     (lang === 'en' && (liveDetails?.editorial_summary || poi.editorial_summary)) ||
     (lang === 'ar' ? poi.description_ar : poi.description_en);
@@ -218,6 +219,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
             <img
               src={heroPhoto?.url || fallbackImg}
               alt={lang === 'ar' ? displayNameAr : poi.name_en}
+              referrerPolicy="no-referrer"
               onClick={() => heroPhoto && setLightboxPhoto(heroPhoto)}
               onError={(e) => {
                 e.currentTarget.src = fallbackImg;
@@ -289,6 +291,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
                   <img
                     src={ph.url}
                     alt=""
+                    referrerPolicy="no-referrer"
                     onError={(e) => {
                       e.currentTarget.src = fallbackImg;
                     }}
@@ -519,6 +522,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
                     <img
                       src={mp.url}
                       alt={`Menu photo ${idx + 1}`}
+                      referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
                   </button>
@@ -791,12 +795,13 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
           <img
             src={lightboxPhoto.url}
             alt="Full resolution photo"
+            referrerPolicy="no-referrer"
             className="max-w-full max-h-[82dvh] rounded-2xl object-contain shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           />
           {lightboxPhoto.attribution && (
             <div className="mt-3 text-xs text-white/80 font-medium">
-              {lightboxPhoto.category === 'Menu' ? 'Menu · ' : ''}
+              {/menu/i.test(lightboxPhoto.category || '') && !/menu/i.test(lightboxPhoto.attribution) ? 'Menu · ' : ''}
               {lightboxPhoto.attribution}
             </div>
           )}

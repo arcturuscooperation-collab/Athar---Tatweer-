@@ -152,9 +152,16 @@ export const ExploreView: React.FC = () => {
 
   const foodSpots = useMemo(() => {
     const townFood = pois.filter((p) => p.town === town && (p.category === 'Food' || p.category === 'Cafe'));
-    return townFood.length > 0
-      ? townFood
-      : pois.filter((p) => p.category === 'Food' || p.category === 'Cafe');
+    const base =
+      townFood.length > 0
+        ? townFood
+        : pois.filter((p) => p.category === 'Food' || p.category === 'Cafe');
+    return [...base].sort((a, b) => {
+      const aMenu = a.menu_photos?.length || 0;
+      const bMenu = b.menu_photos?.length || 0;
+      if (aMenu > 0 !== bMenu > 0) return bMenu - aMenu;
+      return (b.review_count || 0) - (a.review_count || 0);
+    });
   }, [pois, town]);
 
   const happeningNow = useMemo(() => {
@@ -412,6 +419,7 @@ export const ExploreView: React.FC = () => {
                 <img
                   src={heroImage}
                   alt={townLabel}
+                  referrerPolicy="no-referrer"
                   onError={(e) => {
                     e.currentTarget.src = fallbackHeroImage;
                   }}
@@ -734,6 +742,7 @@ export const ExploreView: React.FC = () => {
                         <img
                           src={poi.image_url}
                           alt={lang === 'ar' ? poi.name_ar : poi.name_en}
+                          referrerPolicy="no-referrer"
                           onError={(e) => {
                             e.currentTarget.src =
                               poi.category === 'Food' || poi.category === 'Cafe' ? IMAGES.courtyard : IMAGES.fort;
@@ -867,6 +876,7 @@ export const ExploreView: React.FC = () => {
                       <img
                         src={poi.image_url}
                         alt={lang === 'ar' ? poi.name_ar : poi.name_en}
+                        referrerPolicy="no-referrer"
                         onError={(e) => {
                           e.currentTarget.src =
                             poi.category === 'Food' || poi.category === 'Cafe' ? IMAGES.courtyard : IMAGES.fort;
@@ -956,6 +966,7 @@ export const ExploreView: React.FC = () => {
                   <img
                     src={currentStory.image_url}
                     alt={lang === 'ar' ? currentStory.name_ar : currentStory.name_en}
+                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#F4EAD6] via-[#F4EAD6]/35 to-transparent" />
@@ -1149,6 +1160,7 @@ export const ExploreView: React.FC = () => {
                         <img
                           src={spot.image_url}
                           alt={lang === 'ar' ? spot.name_ar : spot.name_en}
+                          referrerPolicy="no-referrer"
                           onError={(e) => {
                             e.currentTarget.src = spot.category === 'Cafe' ? IMAGES.qahwa : IMAGES.courtyard;
                           }}
@@ -1274,6 +1286,7 @@ export const ExploreView: React.FC = () => {
                         <img
                           src={act.image_url}
                           alt={lang === 'ar' ? act.name_ar : act.name_en}
+                          referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                         />
                       </div>

@@ -152,6 +152,7 @@ export const SouqView: React.FC = () => {
           <img
             src={selectedStore.image_url}
             alt={lang === 'ar' ? selectedStore.name_ar : selectedStore.name_en}
+            referrerPolicy="no-referrer"
             onError={(e) => {
               e.currentTarget.src = IMAGES.crafts;
             }}
@@ -560,6 +561,7 @@ export const SouqView: React.FC = () => {
                 <img
                   src={store.image_url}
                   alt={lang === 'ar' ? store.name_ar : store.name_en}
+                  referrerPolicy="no-referrer"
                   onError={(e) => {
                     e.currentTarget.src = IMAGES.crafts;
                   }}

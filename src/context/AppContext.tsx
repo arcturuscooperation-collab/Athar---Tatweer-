@@ -338,29 +338,92 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const extraItems = activeOsm?.storeItems || [];
     const extraStays = activeOsm?.stays || [];
 
-    const googlePois = extraPois.filter(
-      (p) => p.data_source === 'google_places' || p.data_source === 'serpapi_google_maps'
-    );
-    const otherExtraPois = extraPois.filter(
-      (p) => p.data_source !== 'google_places' && p.data_source !== 'serpapi_google_maps'
-    );
+    const isGoogleSrc = (src?: string) =>
+      src === 'google_places' || src === 'serpapi_google_maps';
+
+    const rawGooglePois = extraPois.filter((p) => isGoogleSrc(p.data_source));
+    const otherExtraPois = extraPois.filter((p) => !isGoogleSrc(p.data_source));
 
     const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const googlePoiNames = new Set(googlePois.map((p) => norm(p.name_en)));
+    const matchPlace = (aName: string, aLat: number, aLng: number, bName: string, bLat?: number | null, bLng?: number | null) => {
+      const na = norm(aName);
+      const nb = norm(bName);
+      if (na && nb && (na === nb || (na.length >= 6 && nb.length >= 6 && (na.includes(nb) || nb.includes(na))))) {
+        return true;
+      }
+      if (bLat != null && bLng != null) {
+        const dLat = (aLat - bLat) * 111;
+        const dLng = (aLng - bLng) * 101;
+        if (Math.hypot(dLat, dLng) < 0.16) return true;
+      }
+      return false;
+    };
 
-    const googleStores = extraStores.filter(
-      (s) => s.data_source === 'google_places' || s.data_source === 'serpapi_google_maps'
-    );
-    const otherExtraStores = extraStores.filter(
-      (s) => s.data_source !== 'google_places' && s.data_source !== 'serpapi_google_maps'
-    );
+    const townSupabasePois = supabaseBundle.pois.filter((p) => p.town === town);
+    const matchedSupaPoiSlugs = new Set<string>();
+
+    // Layer Supabase curated heritage stories, 4-tier vehicle ratings, PoD specs & provenance onto matching Google POIs
+    const googlePois = rawGooglePois.map((gp) => {
+      const match = townSupabasePois.find((sp) =>
+        matchPlace(gp.name_en, gp.lat, gp.lng, sp.name_en, sp.lat, sp.lng)
+      );
+      if (!match) return gp;
+      matchedSupaPoiSlugs.add(match.slug);
+      return {
+        ...gp,
+        provenance_badge: match.provenance_badge || gp.provenance_badge,
+        provenance_note_en: match.provenance_note_en || gp.provenance_note_en,
+        provenance_note_ar: match.provenance_note_ar || gp.provenance_note_ar,
+        vehicle_tier: match.vehicle_tier || gp.vehicle_tier,
+        vehicle_tier_label_en: match.vehicle_tier_label_en || gp.vehicle_tier_label_en,
+        vehicle_tier_label_ar: match.vehicle_tier_label_ar || gp.vehicle_tier_label_ar,
+        step_free: match.step_free || gp.step_free,
+        ramp_slope: match.ramp_slope || gp.ramp_slope,
+        ramp_slope_ar: match.ramp_slope_ar || gp.ramp_slope_ar,
+        accessibility_notes_en: match.accessibility_notes_en || gp.accessibility_notes_en,
+        accessibility_notes_ar: match.accessibility_notes_ar || gp.accessibility_notes_ar,
+        is_heritage_story: match.is_heritage_story || gp.is_heritage_story,
+        heritage_story_title_en: match.heritage_story_title_en || gp.heritage_story_title_en,
+        heritage_story_title_ar: match.heritage_story_title_ar || gp.heritage_story_title_ar,
+        heritage_story_en: match.heritage_story_en || gp.heritage_story_en,
+        heritage_story_ar: match.heritage_story_ar || gp.heritage_story_ar,
+        is_happening_now: match.is_happening_now || gp.is_happening_now,
+        activity_title_en: match.activity_title_en || gp.activity_title_en,
+        activity_title_ar: match.activity_title_ar || gp.activity_title_ar,
+        activity_time_en: match.activity_time_en || gp.activity_time_en,
+        activity_time_ar: match.activity_time_ar || gp.activity_time_ar,
+        is_stargazing_spot: match.is_stargazing_spot || gp.is_stargazing_spot,
+      };
+    });
+
+    const googleStores = extraStores.filter((s) => isGoogleSrc(s.data_source));
+    const otherExtraStores = extraStores.filter((s) => !isGoogleSrc(s.data_source));
     const googleStoreNames = new Set(googleStores.map((s) => norm(s.name_en)));
 
+    const googleUtils = extraUtils.filter((u) => isGoogleSrc(u.data_source));
+    const otherExtraUtils = extraUtils.filter((u) => !isGoogleSrc(u.data_source));
+
+    const googleStays = extraStays.filter((r) => isGoogleSrc(r.data_source));
+    const otherExtraStays = extraStays.filter((r) => !isGoogleSrc(r.data_source));
+
     const filteredSupabasePois = supabaseBundle.pois.filter(
-      (p) => p.town !== town || !googlePoiNames.has(norm(p.name_en))
+      (p) => p.town !== town || !matchedSupaPoiSlugs.has(p.slug)
     );
     const filteredSupabaseStores = supabaseBundle.stores.filter(
       (s) => s.town !== town || !googleStoreNames.has(norm(s.name_en))
+    );
+    const filteredSupabaseUtils = supabaseBundle.utilities.filter(
+      (u) =>
+        u.town !== town ||
+        !googleUtils.some((gu) => matchPlace(gu.name_en, gu.lat, gu.lng, u.name_en, u.lat, u.lng))
+    );
+    const filteredSupabaseTransit = supabaseBundle.transit.filter(
+      (r) =>
+        r.route_type !== 'Stay' ||
+        r.town !== town ||
+        !googleStays.some((gs) =>
+          matchPlace(gs.title_en, gs.lat || 0, gs.lng || 0, r.title_en, r.lat, r.lng)
+        )
     );
 
     const mergedPois = [...googlePois, ...filteredSupabasePois, ...otherExtraPois].map((p) => ({
@@ -376,10 +439,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return {
       ...supabaseBundle,
       pois: mergedPois,
-      utilities: [...extraUtils.filter((u) => u.data_source === 'google_places' || u.data_source === 'serpapi_google_maps'), ...supabaseBundle.utilities, ...extraUtils.filter((u) => u.data_source !== 'google_places' && u.data_source !== 'serpapi_google_maps')],
+      utilities: [...googleUtils, ...filteredSupabaseUtils, ...otherExtraUtils],
       stores: mergedStores,
       items: [...supabaseBundle.items, ...extraItems],
-      transit: [...extraStays.filter((r) => r.data_source === 'google_places' || r.data_source === 'serpapi_google_maps'), ...supabaseBundle.transit, ...extraStays.filter((r) => r.data_source !== 'google_places' && r.data_source !== 'serpapi_google_maps')],
+      transit: [...googleStays, ...filteredSupabaseTransit, ...otherExtraStays],
     };
   }, [supabaseBundle, osmByTown, town, crowdOverrides]);
 

@@ -35,11 +35,12 @@ function loadDotEnv() {
 loadDotEnv();
 
 const GOOGLE_API_KEY = (
+  process.env.GOOGLE_MAPS_API_KEY ||
   process.env.GOOGLE_PLACES_API_KEY ||
   process.env.VITE_GOOGLE_PLACES_API_KEY ||
   ''
 ).trim();
-const SERPAPI_KEY = (process.env.SERPAPI_API_KEY || '').trim();
+const SERPAPI_KEY = (process.env.SERPAPI_KEY || process.env.SERPAPI_API_KEY || '').trim();
 const RAW_SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
 const SUPABASE_URL = RAW_SUPABASE_URL.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
 const SUPABASE_SERVICE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
@@ -191,13 +192,17 @@ async function searchGoogle(query, town, maxResultCount = 10) {
   return Array.isArray(data.places) ? data.places : [];
 }
 
-async function fetchSerpApiMenuPhotos(name, town) {
+async function fetchSerpApiMenuPhotos(placeId, name, town) {
   if (!SERPAPI_KEY) return { dataId: null, menuUrl: null, menuPhotos: [] };
   try {
     const sUrl = new URL('https://serpapi.com/search.json');
     sUrl.searchParams.set('engine', 'google_maps');
-    sUrl.searchParams.set('q', `${name}, ${town.id}, United Arab Emirates`);
-    sUrl.searchParams.set('ll', `@${town.lat},${town.lng},14z`);
+    if (placeId) {
+      sUrl.searchParams.set('place_id', placeId);
+    } else {
+      sUrl.searchParams.set('q', `${name}, ${town.id}, United Arab Emirates`);
+      sUrl.searchParams.set('ll', `@${town.lat},${town.lng},14z`);
+    }
     sUrl.searchParams.set('hl', 'en');
     sUrl.searchParams.set('api_key', SERPAPI_KEY);
     const sRes = await fetch(sUrl);
@@ -208,21 +213,10 @@ async function fetchSerpApiMenuPhotos(name, town) {
     const menuUrl = sJson.place_results?.menu?.link || null;
     if (!dataId) return { dataId: null, menuUrl, menuPhotos: [] };
 
-    const pUrl = new URL('https://serpapi.com/search.json');
-    pUrl.searchParams.set('engine', 'google_maps_photos');
-    pUrl.searchParams.set('data_id', dataId);
-    pUrl.searchParams.set('hl', 'en');
-    pUrl.searchParams.set('api_key', SERPAPI_KEY);
-    const pRes = await fetch(pUrl);
-    if (!pRes.ok) return { dataId, menuUrl, menuPhotos: [] };
-    const pJson = await pRes.json();
-    const menuCat = (pJson.categories || []).find((c) => /menu|قائمة/i.test(c.title || ''));
-    if (!menuCat?.id) return { dataId, menuUrl, menuPhotos: [] };
-
     const mUrl = new URL('https://serpapi.com/search.json');
     mUrl.searchParams.set('engine', 'google_maps_photos');
     mUrl.searchParams.set('data_id', dataId);
-    mUrl.searchParams.set('category_id', menuCat.id);
+    mUrl.searchParams.set('category_id', 'CgIYIQ');
     mUrl.searchParams.set('hl', 'en');
     mUrl.searchParams.set('api_key', SERPAPI_KEY);
     const mRes = await fetch(mUrl);
@@ -233,7 +227,7 @@ async function fetchSerpApiMenuPhotos(name, town) {
       .filter((p) => p.image || p.thumbnail)
       .map((p) => ({
         url: p.image || p.thumbnail,
-        attribution: p.user?.name || 'Google Maps Menu',
+        attribution: p.user?.name || 'Google Maps · Menu',
         category: 'Menu',
       }));
     return { dataId, menuUrl, menuPhotos };
@@ -301,7 +295,7 @@ async function syncTown(town) {
 
       let serp = { dataId: null, menuUrl: null, menuPhotos: [] };
       if (b.key === 'food' && SERPAPI_KEY) {
-        serp = await fetchSerpApiMenuPhotos(p.displayName.text, town);
+        serp = await fetchSerpApiMenuPhotos(p.id, p.displayName.text, town);
       }
 
       const weekdays =

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'athar-pwa-v2';
+const CACHE_NAME = 'athar-pwa-v3';
 const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -21,8 +21,13 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML navigation so fresh deploys always appear immediately; fallback to cache offline
-  if (event.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/') {
+  // Network-first for HTML & JSON data snapshots so fresh deploys/data always appear immediately; fallback to cache offline
+  if (
+    event.request.mode === 'navigate' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.json') ||
+    url.pathname === '/'
+  ) {
     event.respondWith(
       fetch(event.request)
         .then((response) => {

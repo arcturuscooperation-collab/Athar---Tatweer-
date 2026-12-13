@@ -163,7 +163,12 @@ export const SavedDrawer: React.FC = () => {
                       onClick={() => openSavedItem(item)}
                       className="w-[104px] h-[108px] rounded-[18px] overflow-hidden shrink-0 border border-white/80 shadow-sm"
                     >
-                      <img src={resolveImage(item.image_url)} alt={title} className="w-full h-full object-cover" />
+                      <img
+                        src={resolveImage(item.image_url)}
+                        alt={title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
                     </button>
 
                     <div className="flex-1 min-w-0 flex flex-col justify-between">

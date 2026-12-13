@@ -593,6 +593,7 @@ export const TripsView: React.FC = () => {
                     <img
                       src={stay.image_url}
                       alt={lang === 'ar' ? stay.title_ar : stay.title_en}
+                      referrerPolicy="no-referrer"
                       onError={(e) => {
                         e.currentTarget.src = IMAGES.resort;
                       }}

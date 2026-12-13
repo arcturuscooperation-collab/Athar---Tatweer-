@@ -13,8 +13,8 @@ import type {
   VehicleTier,
 } from '../types/athar';
 
-const GOOGLE_TOWN_CACHE_PREFIX = 'athar_gplaces_town_v2_';
-const GOOGLE_DETAIL_CACHE_PREFIX = 'athar_gplaces_detail_v2_';
+const GOOGLE_TOWN_CACHE_PREFIX = 'athar_gplaces_town_v3_';
+const GOOGLE_DETAIL_CACHE_PREFIX = 'athar_gplaces_detail_v3_';
 const GOOGLE_TOWN_TTL_MS = 30 * 60 * 1000; // 30 mins
 const GOOGLE_DETAIL_TTL_MS = 20 * 60 * 1000; // 20 mins
 
@@ -22,7 +22,19 @@ export type GoogleBackendMode =
   | 'edge_function'
   | 'supabase_cache'
   | 'direct_api'
+  | 'google_snapshot'
   | 'unconfigured';
+
+export interface OpeningPeriodPoint {
+  day: number; // 0 = Sunday .. 6 = Saturday
+  hour: number;
+  minute: number;
+}
+
+export interface OpeningPeriod {
+  open: OpeningPeriodPoint | null;
+  close: OpeningPeriodPoint | null;
+}
 
 export interface GoogleTownBundle {
   pois: Poi[];
@@ -65,6 +77,7 @@ interface RawCachedGoogleRecord {
   name_en: string;
   name_ar: string;
   formatted_address?: string | null;
+  formatted_address_ar?: string | null;
   lat: number;
   lng: number;
   phone_number?: string | null;
@@ -77,6 +90,7 @@ interface RawCachedGoogleRecord {
   open_now?: boolean | null;
   opening_hours_text?: string | null;
   weekday_descriptions_json?: string[];
+  opening_periods_json?: OpeningPeriod[];
   photos_json?: PlacePhoto[];
   menu_photos_json?: PlacePhoto[];
   reviews_json?: PlaceReview[];
@@ -84,6 +98,13 @@ interface RawCachedGoogleRecord {
   wheelchair_accessible?: boolean | null;
   provider?: 'google_places_api' | 'serpapi_google_maps' | 'hybrid_google';
   fetched_at?: string;
+}
+
+interface StaticSnapshotPayload {
+  version?: number;
+  generated_at?: string;
+  providers?: string[];
+  towns?: Partial<Record<Town, RawCachedGoogleRecord[]>>;
 }
 
 interface GooglePlaceV1 {
@@ -98,8 +119,16 @@ interface GooglePlaceV1 {
   nationalPhoneNumber?: string;
   websiteUri?: string;
   googleMapsUri?: string;
-  regularOpeningHours?: { weekdayDescriptions?: string[]; openNow?: boolean };
-  currentOpeningHours?: { weekdayDescriptions?: string[]; openNow?: boolean };
+  regularOpeningHours?: {
+    weekdayDescriptions?: string[];
+    openNow?: boolean;
+    periods?: OpeningPeriod[];
+  };
+  currentOpeningHours?: {
+    weekdayDescriptions?: string[];
+    openNow?: boolean;
+    periods?: OpeningPeriod[];
+  };
   primaryType?: string;
   primaryTypeDisplayName?: { text?: string };
   types?: string[];
@@ -124,15 +153,91 @@ function isEdgeFunctionEnabled(): boolean {
   return flag === 'true' && Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 }
 
+function isSupabaseCacheExplicitlyEnabled(): boolean {
+  const flag = (import.meta.env.VITE_GOOGLE_PLACES_USE_SUPABASE_CACHE as string | undefined)?.trim();
+  return flag === 'true' && Boolean(supabase);
+}
+
 export function getGooglePlacesMode(): GoogleBackendMode {
   if (isEdgeFunctionEnabled()) return 'edge_function';
   if (getDirectGoogleApiKey()) return 'direct_api';
-  if (supabase) return 'supabase_cache';
-  return 'unconfigured';
+  if (isSupabaseCacheExplicitlyEnabled()) return 'supabase_cache';
+  return 'google_snapshot';
 }
 
 export function isGooglePlacesLiveConfigured(): boolean {
   return isEdgeFunctionEnabled() || Boolean(getDirectGoogleApiKey());
+}
+
+const UAE_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MINUTES_PER_WEEK = 7 * 24 * 60;
+
+/** Current wall clock in UAE Gulf Standard Time (UTC+4, no DST). */
+function getNowInUae(): { day: number; minutesOfWeek: number; weekdayName: string } {
+  const uaeDate = new Date(Date.now() + 4 * 60 * 60 * 1000);
+  const day = uaeDate.getUTCDay();
+  const hour = uaeDate.getUTCHours();
+  const minute = uaeDate.getUTCMinutes();
+  return {
+    day,
+    minutesOfWeek: day * 1440 + hour * 60 + minute,
+    weekdayName: UAE_WEEKDAYS[day] || 'Monday',
+  };
+}
+
+/**
+ * Compute LIVE real-time Open/Closed status in UAE local time (UTC+4) from Google
+ * `regularOpeningHours.periods`, avoiding stale cached `open_now` booleans.
+ */
+export function computeLiveOpenNowFromPeriods(
+  periods?: OpeningPeriod[],
+  fallbackOpenNow?: boolean | null
+): boolean | null {
+  if (!Array.isArray(periods) || periods.length === 0) {
+    return typeof fallbackOpenNow === 'boolean' ? fallbackOpenNow : null;
+  }
+
+  // Google encodes 24/7 venues as a single period with open day=0 00:00 and no close
+  if (
+    periods.length === 1 &&
+    periods[0]?.open &&
+    periods[0].open.day === 0 &&
+    periods[0].open.hour === 0 &&
+    periods[0].open.minute === 0 &&
+    !periods[0].close
+  ) {
+    return true;
+  }
+
+  const { minutesOfWeek } = getNowInUae();
+
+  for (const period of periods) {
+    if (!period?.open) continue;
+    const start = period.open.day * 1440 + period.open.hour * 60 + period.open.minute;
+    if (!period.close) return true;
+    const end = period.close.day * 1440 + period.close.hour * 60 + period.close.minute;
+
+    if (end > start) {
+      if (minutesOfWeek >= start && minutesOfWeek < end) return true;
+    } else if (end < start) {
+      // Wraps across Saturday 23:59 -> Sunday 00:00
+      if (minutesOfWeek >= start || minutesOfWeek < end) return true;
+    } else {
+      return true;
+    }
+  }
+
+  return minutesOfWeek < MINUTES_PER_WEEK ? false : null;
+}
+
+/** Pick today's hours string (in UAE time) from Google's weekdayDescriptions list. */
+export function pickTodayHours(weekdays: string[]): string | null {
+  if (!Array.isArray(weekdays) || weekdays.length === 0) return null;
+  const { weekdayName } = getNowInUae();
+  const todayLine =
+    weekdays.find((line) => line.toLowerCase().startsWith(`${weekdayName.toLowerCase()}:`)) ||
+    weekdays[0];
+  return todayLine ? todayLine.replace(/^[A-Za-z]+:\s*/, '').trim() : null;
 }
 
 export function googleMapsPlaceSearchUrl(
@@ -248,8 +353,16 @@ function hydrateGoogleRecords(
   const stays: TransitRoute[] = [];
   const utilities: DesertUtility[] = [];
 
+  let bundleProvider: GoogleTownBundle['provider'] = null;
+
   for (const rec of records) {
     if (!rec.name_en || !Number.isFinite(rec.lat) || !Number.isFinite(rec.lng)) continue;
+
+    if (rec.provider === 'hybrid_google') {
+      bundleProvider = 'hybrid_google';
+    } else if (!bundleProvider && rec.provider) {
+      bundleProvider = rec.provider;
+    }
 
     const meta = matchMetadata(rec.name_en, rec.lat, rec.lng, placeMetadata);
     const photos = Array.isArray(rec.photos_json) ? rec.photos_json.filter((p) => Boolean(p?.url)) : [];
@@ -262,10 +375,13 @@ function hydrateGoogleRecords(
     const dataSource = rec.provider === 'serpapi_google_maps' ? 'serpapi_google_maps' : 'google_places';
     const mapsUrl =
       rec.google_maps_url || googleMapsPlaceSearchUrl(rec.name_en, town, rec.lat, rec.lng);
+    const liveOpenNow = computeLiveOpenNowFromPeriods(rec.opening_periods_json, rec.open_now);
     const hoursLabel =
+      pickTodayHours(weekdays) ||
       rec.opening_hours_text ||
-      (weekdays[0] ? weekdays[0].replace(/^[A-Za-z]+:\s*/, '') : null) ||
       'See Google Maps hours';
+    const addrEn = rec.formatted_address || `${town}, ${townMeta.emirate_en}`;
+    const addrAr = rec.formatted_address_ar || rec.formatted_address || `${townMeta.label_ar}، ${townMeta.emirate_ar}`;
 
     // 1. UTILITIES (ADNOC / SEHA Hospital / Police / Civil Defence)
     if (rec.entity_kind === 'utility') {
@@ -282,15 +398,15 @@ function hydrateGoogleRecords(
         data_source: dataSource,
         google_place_id: rec.google_place_id,
         google_maps_url: mapsUrl,
-        open_now: typeof rec.open_now === 'boolean' ? rec.open_now : null,
+        open_now: liveOpenNow,
         name_en: rec.name_en,
         name_ar: rec.name_ar || rec.name_en,
         town,
         town_ar: townMeta.label_ar,
         utility_type: uType,
         utility_type_ar: rec.category_ar,
-        address_en: rec.formatted_address || `${town}, ${townMeta.emirate_en}`,
-        address_ar: rec.formatted_address || `${townMeta.label_ar}، ${townMeta.emirate_ar}`,
+        address_en: addrEn,
+        address_ar: addrAr,
         lat: rec.lat,
         lng: rec.lng,
         phone_number:
@@ -310,8 +426,8 @@ function hydrateGoogleRecords(
         has_tyre_air: uType === 'ADNOC Fuel' || uType === 'Tyre Inflation Bay',
         has_ev_charger: /adnoc/i.test(rec.name_en),
         has_trauma_er: uType === 'SEHA Hospital',
-        notes_en: 'Live utility data from Google Places.',
-        notes_ar: 'بيانات مرفق مباشرة من Google Places.',
+        notes_en: 'Verified utility data from Google Places.',
+        notes_ar: 'بيانات مرفق موثّقة من Google Places.',
         vehicle_tier: meta?.vehicle_tier || 1,
       });
       continue;
@@ -335,8 +451,8 @@ function hydrateGoogleRecords(
         route_code: null,
         title_en: rec.name_en,
         title_ar: rec.name_ar || rec.name_en,
-        operator_en: rec.formatted_address || `${town}, UAE`,
-        operator_ar: rec.formatted_address || `${townMeta.label_ar}، الإمارات`,
+        operator_en: addrEn,
+        operator_ar: addrAr,
         origin_en: null,
         origin_ar: null,
         destination_en: town,
@@ -366,10 +482,10 @@ function hydrateGoogleRecords(
         whatsapp_number: rec.phone_number || null,
         booking_notes_en:
           rec.editorial_summary ||
-          `Live Google listing${rec.phone_number ? ` · ${rec.phone_number}` : ''}.`,
+          `Verified Google listing${rec.phone_number ? ` · ${rec.phone_number}` : ''}.`,
         booking_notes_ar:
           rec.editorial_summary ||
-          `سجل مباشر من Google${rec.phone_number ? ` · ${rec.phone_number}` : ''}.`,
+          `سجل موثّق من Google${rec.phone_number ? ` · ${rec.phone_number}` : ''}.`,
         image_url: heroPhoto,
       });
       continue;
@@ -392,7 +508,7 @@ function hydrateGoogleRecords(
         google_maps_url: mapsUrl,
         website_url: rec.website_url || null,
         photos,
-        open_now: typeof rec.open_now === 'boolean' ? rec.open_now : null,
+        open_now: liveOpenNow,
         name_en: rec.name_en,
         name_ar: rec.name_ar || rec.name_en,
         town,
@@ -400,9 +516,9 @@ function hydrateGoogleRecords(
         category: storeCat,
         category_ar: rec.category_ar,
         description_en:
-          rec.editorial_summary || rec.formatted_address || `${storeCat} in ${town}, UAE.`,
+          rec.editorial_summary || addrEn,
         description_ar:
-          rec.editorial_summary || rec.formatted_address || `${rec.category_ar} في ${townMeta.label_ar}.`,
+          rec.editorial_summary || addrAr,
         phone_number: rec.phone_number || null,
         whatsapp_number: rec.phone_number || null,
         whatsapp_prefill_en: `Hello ${rec.name_en}, I found your shop on Athar in ${town} and would like to inquire.`,
@@ -413,7 +529,7 @@ function hydrateGoogleRecords(
         review_count: rec.review_count || 0,
         hours: hoursLabel,
         hours_ar: hoursLabel,
-        is_open: rec.open_now !== false,
+        is_open: liveOpenNow !== false,
         lat: rec.lat,
         lng: rec.lng,
         image_url: heroPhoto,
@@ -439,31 +555,31 @@ function hydrateGoogleRecords(
       category: rec.category,
       category_ar: rec.category_ar,
       short_description_en:
-        rec.editorial_summary || rec.formatted_address || `${rec.category} in ${town}, UAE.`,
+        rec.editorial_summary || addrEn,
       short_description_ar:
-        rec.editorial_summary || rec.formatted_address || `${rec.category_ar} في ${townMeta.label_ar}.`,
+        rec.editorial_summary || addrAr,
       description_en:
         rec.editorial_summary ||
-        `${rec.name_en}${rec.formatted_address ? ` — ${rec.formatted_address}` : ''}. Live business details sourced directly from Google.`,
+        `${rec.name_en}${rec.formatted_address ? ` — ${rec.formatted_address}` : ''}. Authentic business details sourced directly from Google.`,
       description_ar:
         rec.editorial_summary ||
-        `${rec.name_ar || rec.name_en}${rec.formatted_address ? ` — ${rec.formatted_address}` : ''}. بيانات حقيقية مباشرة من Google.`,
+        `${rec.name_ar || rec.name_en}${addrAr ? ` — ${addrAr}` : ''}. بيانات حقيقية موثّقة مباشرة من Google.`,
       editorial_summary: rec.editorial_summary || null,
-      address_en: rec.formatted_address || `${town}, UAE`,
-      address_ar: rec.formatted_address || `${townMeta.label_ar}، الإمارات`,
+      address_en: addrEn,
+      address_ar: addrAr,
       google_maps_url: mapsUrl,
       website_url: rec.website_url || null,
       menu_url: rec.menu_url || null,
       photos,
       menu_photos: menuPhotos,
       reviews,
-      open_now: typeof rec.open_now === 'boolean' ? rec.open_now : null,
+      open_now: liveOpenNow,
       opening_hours_weekdays: weekdays,
       photo_attribution: photos[0]?.attribution || 'Google',
       fetched_at: rec.fetched_at || null,
       provenance_badge: meta?.provenance_badge || 'Verified',
       provenance_note_en:
-        meta?.provenance_note_en || 'Live listing & photographs sourced directly from Google.',
+        meta?.provenance_note_en || 'Authentic listing & photographs sourced directly from Google.',
       provenance_note_ar:
         meta?.provenance_note_ar || 'بيانات وصور حقيقية مباشرة من Google.',
       vehicle_tier: tier,
@@ -517,7 +633,7 @@ function hydrateGoogleRecords(
       heritage_story_title_en: rec.name_en,
       heritage_story_title_ar: rec.name_ar || rec.name_en,
       heritage_story_en: rec.editorial_summary || rec.formatted_address || null,
-      heritage_story_ar: rec.editorial_summary || rec.formatted_address || null,
+      heritage_story_ar: rec.editorial_summary || addrAr || null,
       is_happening_now: false,
       activity_title_en: null,
       activity_title_ar: null,
@@ -536,7 +652,7 @@ function hydrateGoogleRecords(
     stays,
     utilities,
     totalCount: pois.length + stores.length + stays.length + utilities.length,
-    provider: records[0]?.provider || null,
+    provider: bundleProvider || records[0]?.provider || null,
     fetchedAt: Date.now(),
   };
 }
@@ -806,12 +922,54 @@ async function fetchDirectGoogleAllCategories(town: Town): Promise<RawCachedGoog
   return records;
 }
 
+let snapshotPromise: Promise<StaticSnapshotPayload | null> | null = null;
+
+async function loadStaticGoogleSnapshot(): Promise<StaticSnapshotPayload | null> {
+  if (snapshotPromise) return snapshotPromise;
+  snapshotPromise = (async () => {
+    try {
+      const res = await fetch('./data/google-places-snapshot.json', {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return null;
+      const json = (await res.json()) as StaticSnapshotPayload;
+      if (json && typeof json.towns === 'object') return json;
+      return null;
+    } catch {
+      return null;
+    }
+  })();
+  return snapshotPromise;
+}
+
+async function readFromStaticGoogleSnapshot(town: Town): Promise<RawCachedGoogleRecord[]> {
+  const snap = await loadStaticGoogleSnapshot();
+  const list = snap?.towns?.[town];
+  return Array.isArray(list) ? list : [];
+}
+
+async function findSnapshotRecordForPoi(poi: Poi): Promise<RawCachedGoogleRecord | null> {
+  const list = await readFromStaticGoogleSnapshot(poi.town);
+  if (list.length === 0) return null;
+  if (poi.google_place_id) {
+    const byId = list.find((r) => r.google_place_id === poi.google_place_id);
+    if (byId) return byId;
+  }
+  const norm = normalizeName(poi.name_en);
+  return (
+    list.find((r) => normalizeName(r.name_en) === norm) ||
+    list.find((r) => haversineKm(poi.lat, poi.lng, r.lat, r.lng) < 0.14) ||
+    null
+  );
+}
+
 /**
  * Primary town loader: pulls REAL Google POI data across all 5 categories via:
- * 1) Local browser cache (30 min)
- * 2) Supabase `public.google_places_cache` (pre-synced or server-cached)
- * 3) Supabase Edge Function `places-proxy` (server-side Google Places API + SerpApi Menu Photos)
- * 4) Direct Google Places API (New) if `VITE_GOOGLE_PLACES_API_KEY` is configured locally
+ * 1) Local browser cache (30 min, live UAE open_now recomputed on hydration)
+ * 2) Supabase Edge Function `places-proxy` (when VITE_GOOGLE_PLACES_USE_EDGE_FUNCTION=true)
+ * 3) Direct Google Places API (New) (when VITE_GOOGLE_PLACES_API_KEY is set locally)
+ * 4) Supabase `public.google_places_cache` (when VITE_GOOGLE_PLACES_USE_SUPABASE_CACHE=true)
+ * 5) Keyless verified Google Places + SerpApi Menu snapshot (`./data/google-places-snapshot.json`)
  */
 export async function fetchGooglePlacesForTown(
   town: Town,
@@ -828,15 +986,17 @@ export async function fetchGooglePlacesForTown(
     fetchedAt: Date.now(),
   };
 
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return empty;
-
   const cacheKey = `${GOOGLE_TOWN_CACHE_PREFIX}${slugify(town)}`;
   if (!forceRefresh) {
     try {
       const raw = localStorage.getItem(cacheKey);
       if (raw) {
         const parsed = JSON.parse(raw) as { records: RawCachedGoogleRecord[]; fetchedAt: number };
-        if (Array.isArray(parsed.records) && parsed.records.length > 0 && Date.now() - parsed.fetchedAt < GOOGLE_TOWN_TTL_MS) {
+        if (
+          Array.isArray(parsed.records) &&
+          parsed.records.length > 0 &&
+          Date.now() - parsed.fetchedAt < GOOGLE_TOWN_TTL_MS
+        ) {
           return hydrateGoogleRecords(parsed.records, town, placeMetadata);
         }
       }
@@ -846,20 +1006,31 @@ export async function fetchGooglePlacesForTown(
   }
 
   let records: RawCachedGoogleRecord[] = [];
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false;
 
-  // 1. Check Supabase DB live cache first (works even without any client API key)
-  if (!forceRefresh) {
-    records = await readFromSupabaseGoogleCache(town);
-  }
-
-  // 2. If empty/stale, invoke server-side Edge Function `places-proxy`
-  if (records.length === 0 && isEdgeFunctionEnabled()) {
+  // 1. Server-side Edge Function `places-proxy` (when explicitly enabled)
+  if (online && isEdgeFunctionEnabled()) {
     records = await fetchViaEdgeFunction(town, forceRefresh);
   }
 
-  // 3. Local dev fallback: Direct Google Places API (New) across all 5 categories
-  if (records.length === 0 && getDirectGoogleApiKey()) {
+  // 2. Local dev direct Google Places API (New) (when VITE key is explicitly set)
+  if (records.length === 0 && online && getDirectGoogleApiKey()) {
     records = await fetchDirectGoogleAllCategories(town);
+  }
+
+  // 3. Optional Supabase DB live cache (when explicitly enabled)
+  if (records.length === 0 && online && !forceRefresh && isSupabaseCacheExplicitlyEnabled()) {
+    records = await readFromSupabaseGoogleCache(town);
+  }
+
+  // 4. Verified keyless Google Places & SerpApi Menu snapshot (all 9 UAE towns, zero exposed keys)
+  if (records.length === 0) {
+    records = await readFromStaticGoogleSnapshot(town);
+  }
+
+  // 5. Fallback check on Supabase DB cache if snapshot was missing for any reason
+  if (records.length === 0 && online && !forceRefresh && supabase && !isSupabaseCacheExplicitlyEnabled()) {
+    records = await readFromSupabaseGoogleCache(town);
   }
 
   if (records.length > 0) {
@@ -875,32 +1046,31 @@ export async function fetchGooglePlacesForTown(
 }
 
 /**
- * On-demand live Place Details enrichment when opening `PlaceDetailModal`:
- * Fetches up to 10 real Google photos, Google Maps Menu Photos (when SerpApi is active),
- * live openNow status, weekly hours, phone, website, Arabic localized name & Google user reviews.
+ * On-demand Place Details enrichment when opening `PlaceDetailModal`:
+ * Uses live Edge Function / Direct API when configured, or resolves rich verified
+ * details (Google photos, SerpApi Menu Photos, live UAE open_now, weekly hours,
+ * phone, website, Arabic localized name & Google user reviews) from the Google snapshot.
  */
 export async function fetchGooglePlaceDetails(poi: Poi): Promise<GooglePlaceLiveDetails | null> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
-  if (!isGooglePlacesLiveConfigured()) return null;
-
   const isDining = poi.category === 'Food' || poi.category === 'Cafe';
   const cacheId = poi.google_place_id || poi.slug;
   const cacheKey = `${GOOGLE_DETAIL_CACHE_PREFIX}${slugify(cacheId)}`;
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false;
 
-  try {
-    const raw = localStorage.getItem(cacheKey);
-    if (raw) {
-      const parsed = JSON.parse(raw) as { details: GooglePlaceLiveDetails; cachedAt: number };
-      if (parsed.details && Date.now() - parsed.cachedAt < GOOGLE_DETAIL_TTL_MS) {
-        return parsed.details;
+  // Option A: Live Supabase Edge Function `places-proxy` (handles Google Places + SerpApi Menu Photos!)
+  if (online && isEdgeFunctionEnabled()) {
+    try {
+      const raw = localStorage.getItem(cacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { details: GooglePlaceLiveDetails; cachedAt: number };
+        if (parsed.details && Date.now() - parsed.cachedAt < GOOGLE_DETAIL_TTL_MS) {
+          return parsed.details;
+        }
       }
+    } catch {
+      // ignore
     }
-  } catch {
-    // ignore
-  }
 
-  // Option A: Supabase Edge Function `places-proxy` (handles Google Places + SerpApi Menu Photos!)
-  if (isEdgeFunctionEnabled()) {
     try {
       const controller = new AbortController();
       const timer = window.setTimeout(() => controller.abort(), 12000);
@@ -936,13 +1106,42 @@ export async function fetchGooglePlaceDetails(poi: Poi): Promise<GooglePlaceLive
         }
       }
     } catch {
-      return null;
+      // Fall through to snapshot
     }
   }
 
   // Option B: Direct Google Places API (New) Details for local testing
-  const apiKey = getDirectGoogleApiKey();
-  if (!apiKey || !poi.google_place_id) return null;
+  const apiKey = online ? getDirectGoogleApiKey() : null;
+  if (!apiKey || !poi.google_place_id) {
+    // Option C: Resolve authentic details & live UAE-time open_now from the Google snapshot
+    const rec = await findSnapshotRecordForPoi(poi);
+    if (!rec) return null;
+    const weekdays = Array.isArray(rec.weekday_descriptions_json) ? rec.weekday_descriptions_json : [];
+    return {
+      placeId: rec.google_place_id || null,
+      dataId: rec.serpapi_data_id || null,
+      name_ar: rec.name_ar || null,
+      phone_number: rec.phone_number || null,
+      website_url: rec.website_url || null,
+      google_maps_url: rec.google_maps_url || poi.google_maps_url || null,
+      menu_url: rec.menu_url || null,
+      open_now: computeLiveOpenNowFromPeriods(rec.opening_periods_json, rec.open_now),
+      weekday_descriptions: weekdays,
+      rating: rec.rating != null ? Number(rec.rating) : null,
+      review_count: rec.review_count || 0,
+      editorial_summary: rec.editorial_summary || null,
+      wheelchair_accessible:
+        typeof rec.wheelchair_accessible === 'boolean' ? rec.wheelchair_accessible : null,
+      photos: Array.isArray(rec.photos_json) ? rec.photos_json.filter((p) => Boolean(p?.url)) : [],
+      menu_photos: Array.isArray(rec.menu_photos_json)
+        ? rec.menu_photos_json.filter((p) => Boolean(p?.url))
+        : [],
+      reviews: Array.isArray(rec.reviews_json)
+        ? rec.reviews_json.filter((r) => Boolean(r?.text))
+        : [],
+      fetchedAt: rec.fetched_at || new Date().toISOString(),
+    };
+  }
 
   try {
     const controller = new AbortController();
