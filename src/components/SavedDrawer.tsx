@@ -105,7 +105,7 @@ export const SavedDrawer: React.FC = () => {
                 id="saved-drawer-reset"
                 type="button"
                 onClick={clearAllSavedItems}
-                className="glass-tile rounded-full px-3 py-1.5 text-[11px] font-bold text-[#8E3C1D] hover:bg-white/85 inline-flex items-center gap-1 shrink-0 active:scale-95"
+                className="glass-tile rounded-full px-3 py-1.5 text-[11px] font-bold text-[#8E3C1D] hover:brightness-[1.04] inline-flex items-center gap-1 shrink-0 active:scale-95"
                 aria-label="Reset all saved items"
               >
                 <RotateCcw className="w-3 h-3" />

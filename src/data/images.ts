@@ -1,18 +1,18 @@
-import busImg from '../assets/images/bus.webp?inline';
-import campImg from '../assets/images/camp.webp?inline';
-import courtyardImg from '../assets/images/courtyard.webp?inline';
-import craftsImg from '../assets/images/crafts.webp?inline';
-import datesImg from '../assets/images/dates.webp?inline';
-import dunesImg from '../assets/images/dunes.webp?inline';
-import feastImg from '../assets/images/feast.webp?inline';
-import fortImg from '../assets/images/fort.webp?inline';
-import oasisImg from '../assets/images/oasis.webp?inline';
-import oudImg from '../assets/images/oud.webp?inline';
-import palaceImg from '../assets/images/palace.webp?inline';
-import qahwaImg from '../assets/images/qahwa.webp?inline';
-import railImg from '../assets/images/rail.webp?inline';
-import resortImg from '../assets/images/resort.webp?inline';
-import seafoodImg from '../assets/images/seafood.webp?inline';
+import busImg from '../assets/images/bus.webp';
+import campImg from '../assets/images/camp.webp';
+import courtyardImg from '../assets/images/courtyard.webp';
+import craftsImg from '../assets/images/crafts.webp';
+import datesImg from '../assets/images/dates.webp';
+import dunesImg from '../assets/images/dunes.webp';
+import feastImg from '../assets/images/feast.webp';
+import fortImg from '../assets/images/fort.webp';
+import oasisImg from '../assets/images/oasis.webp';
+import oudImg from '../assets/images/oud.webp';
+import palaceImg from '../assets/images/palace.webp';
+import qahwaImg from '../assets/images/qahwa.webp';
+import railImg from '../assets/images/rail.webp';
+import resortImg from '../assets/images/resort.webp';
+import seafoodImg from '../assets/images/seafood.webp';
 
 export const IMAGES = {
   bus: busImg,

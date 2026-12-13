@@ -4,16 +4,32 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   base: './',
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('googlePlacesSnapshot.json')) return 'google-places-data';
+          if (id.includes('node_modules/maplibre-gl')) return 'maplibre';
+          if (id.includes('node_modules/@supabase')) return 'supabase';
+          if (id.includes('node_modules/react') || id.includes('node_modules/lucide-react')) return 'vendor';
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
-    host: '127.0.0.1',
+    host: '0.0.0.0',
     port: 8080,
     strictPort: true,
     allowedHosts: true,
   },
   preview: {
-    host: '127.0.0.1',
+    host: '0.0.0.0',
     port: 8080,
     strictPort: true,
     allowedHosts: true,
+    headers: {
+      'Cache-Control': 'no-cache',
+    },
   },
 });
