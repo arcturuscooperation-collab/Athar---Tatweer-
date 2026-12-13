@@ -373,6 +373,7 @@ html.dark [class*="bg-[#F5DBA0]"] *,
 html.dark [class*="bg-[#F4DCA1]"] *,
 html.dark [class*="bg-[#F7E5B8]"] *,
 html.dark [class*="from-[#FAE7B4]"] *,
+html.dark [class*="from-[#FCF1CE]"] *,
 html.dark [class*="#FDF4D4"],
 html.dark [class*="#FDF4D4"] * {
   color: #1f1508 !important;
@@ -382,6 +383,7 @@ html.dark [class*="#FDF4D4"] * {
 html.dark [class*="text-[#312615]"],
 html.dark [class*="text-[#312614]"],
 html.dark [class*="text-[#312616]"],
+html.dark [class*="text-[#322718]"],
 html.dark [class*="text-[#322717]"],
 html.dark [class*="text-[#322716]"],
 html.dark [class*="text-[#322614]"],
