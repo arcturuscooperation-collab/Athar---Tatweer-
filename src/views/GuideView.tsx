@@ -7,6 +7,7 @@ import {
   Check,
   CheckCheck,
   ChevronRight,
+  Info,
   Loader2,
   Mic,
   MicOff,
@@ -23,6 +24,7 @@ import { useApp } from '../context/AppContext';
 import { TOWN_COORDS, UAE_TOWNS } from '../data/dataset';
 import { IMAGES } from '../data/images';
 import { useVoiceInput } from '../hooks/useVoiceInput';
+import { compareWhatsAppFirst } from '../lib/whatsapp';
 import { getCopy } from '../i18n/translations';
 import {
   queryGroundedGuideData,
@@ -59,6 +61,8 @@ interface ChatMessage {
   itinerary?: ItineraryStop[];
   transitPick?: TransitRoute | null;
   followUps?: string[];
+  // Set when the AI guide was tried but couldn't answer, so the visitor knows this is the built-in reply
+  fallbackReason?: 'offline' | 'unavailable';
 }
 
 /**
@@ -70,8 +74,9 @@ function buildOfflineIntentReply(
   targetTown: Town,
   lang: Language,
   grounded: GroundedGuideQueryResult,
-  utilities: DesertUtility[]
-): { text: string; transitPick: TransitRoute | null; followUps: string[] } | null {
+  utilities: DesertUtility[],
+  townPois: Poi[]
+): { text: string; transitPick: TransitRoute | null; followUps: string[]; stops?: ItineraryStop[] } | null {
   const q = prompt.toLowerCase().trim();
   const meta = TOWN_COORDS[targetTown];
   const townName = lang === 'ar' ? meta.label_ar : meta.label_en;
@@ -138,6 +143,78 @@ function buildOfflineIntentReply(
       followUps: ar ? ['ما هي أماكن الإقامة القريبة؟'] : ['Where can I stay nearby?'],
     };
   }
+  // Asking for a plan ("plan a day with food stops") keeps the itinerary; a plain food question gets places to eat
+  const planAsk = /\bplan\b|itinerar|\bday trip\b|\bschedule\b|خطط|خطة|جدول|برنامج/.test(q);
+  const foodAsk =
+    /\b(lunch|dinner|breakfast|brunch|eat|eating|food|hungry|restaurants?|menus?|meal|cafes?|café|coffee|karak|dessert)\b|مطعم|مطاعم|غداء|غدا|عشاء|فطور|إفطار|تغد|تعش|أفطر|آكل|نأكل|ناكل|أكل|جائع|جوعان|قائمة الطعام|منيو|مقهى|مقاهي|قهوة|كرك|حلويات/.test(q);
+  if (foodAsk && !planAsk) {
+    const wantsCafe = /\b(cafes?|café|coffee|karak|dessert)\b|مقهى|مقاهي|قهوة|كرك|حلويات/.test(q);
+    const wantsMenu = /\bmenus?\b|قائمة الطعام|منيو/.test(q);
+    const openRank = (p: Poi) => (p.open_now === true ? 0 : p.open_now == null ? 1 : 2);
+    const eateries = townPois
+      .filter((p) => p.town === targetTown && (p.category === 'Food' || p.category === 'Cafe'))
+      .sort(
+        (a, b) =>
+          Number(wantsCafe ? b.category === 'Cafe' : b.category === 'Food') -
+            Number(wantsCafe ? a.category === 'Cafe' : a.category === 'Food') ||
+          openRank(a) - openRank(b) ||
+          compareWhatsAppFirst(a, b) ||
+          (b.rating ?? 0) - (a.rating ?? 0)
+      )
+      .slice(0, 4);
+    if (eateries.length === 0) {
+      return {
+        text: ar
+          ? `لا توجد لدينا مطاعم مسجّلة في ${townName} بعد. جرّب البحث في خرائط جوجل.`
+          : `We don't have restaurants listed for ${townName} yet. Try searching on Google Maps.`,
+        transitPick: null,
+        followUps: [],
+      };
+    }
+    const status = (p: Poi) =>
+      p.open_now === true
+        ? ar ? 'مفتوح الآن' : 'open now'
+        : p.open_now === false
+          ? ar ? 'مغلق الآن' : 'closed now'
+          : ar ? 'ساعات العمل غير معروفة' : 'hours not listed';
+    // Keep a price such as "AED 55–125" on one line
+    const unbreakable = (text: string) => text.replace(/ /g, '\u00A0').replace(/[–-]/g, '\u2060$&\u2060');
+    const lines = eateries
+      .map((p) =>
+        ar
+          ? // Isolate the Latin price so right-to-left text doesn't reorder "AED 55–125"
+            `• ${p.name_ar}: ${status(p)}${p.price_level ? ` · \u2066${unbreakable(p.price_level)}\u2069` : ''}`
+          : `• ${p.name_en}: ${status(p)}${p.price_level ? ` · ${p.price_level}` : ''}`
+      )
+      .join('\n');
+    const withMenuPhotos = eateries.filter((p) => (p.menu_photos?.length ?? 0) > 0);
+    const menuLine = wantsMenu
+      ? withMenuPhotos.length > 0
+        ? ar
+          ? `\nصور القائمة متوفرة في بطاقة ${withMenuPhotos.map((p) => p.name_ar).join(' و')}. للأسعار الكاملة افتح المكان في خرائط جوجل.`
+          : `\nMenu photos are in the card for ${withMenuPhotos.map((p) => p.name_en).join(' and ')}. For full menus and prices, open the place on Google Maps.`
+        : ar
+          ? '\nلا تتوفر لدينا قوائم طعام لهذه الأماكن؛ افتح المكان في خرائط جوجل لرؤية القائمة والأسعار.'
+          : "\nWe don't have menus for these places; open one on Google Maps to see its menu and prices."
+      : '';
+    return {
+      text:
+        (ar ? `أماكن للأكل في ${townName}:\n${lines}` : `Places to eat in ${townName}:\n${lines}`) + menuLine,
+      transitPick: null,
+      followUps: ar ? ['ما المفتوح الآن؟', `خطط لي يوماً في ${townName}`] : ["What's open now?", `Plan a day in ${townName}`],
+      stops: eateries.map((p) => ({
+        slot_en: p.category,
+        slot_ar: p.category_ar,
+        title_en: p.name_en,
+        title_ar: p.name_ar,
+        desc_en: p.short_description_en,
+        desc_ar: p.short_description_ar,
+        image_url: p.image_url,
+        poi: p,
+      })),
+    };
+  }
+
   return null;
 }
 
@@ -379,7 +456,9 @@ export const GuideView: React.FC = () => {
     });
 
     // 1. Real agent (Gemini via the guide-agent Edge Function), grounded in this town's data
+    let fallbackReason: ChatMessage['fallbackReason'];
     if (isGuideAgentConfigured()) {
+      fallbackReason = navigator.onLine === false ? 'offline' : 'unavailable';
       const history: GuideHistoryTurn[] = messages.slice(-8).map((m) => ({
         role: m.sender === 'user' ? 'user' : 'assistant',
         text: m.text,
@@ -424,9 +503,9 @@ export const GuideView: React.FC = () => {
     }
 
     // 2. Offline / fallback: answer help, emergency and transport questions directly, otherwise plan a day
-    const intent = buildOfflineIntentReply(trimmed, targetTown, lang, grounded, utilities);
+    const intent = buildOfflineIntentReply(trimmed, targetTown, lang, grounded, utilities, pois);
     const reply = intent
-      ? { text: intent.text, itinerary: [] as ItineraryStop[], transitPick: intent.transitPick, followUps: intent.followUps }
+      ? { text: intent.text, itinerary: intent.stops ?? [], transitPick: intent.transitPick, followUps: intent.followUps }
       : { ...buildGroundedItinerary(trimmed, targetTown, lang, grounded, opts), followUps: [] as string[] };
     const botMsg: ChatMessage = {
       id: `a-${Date.now() + 1}`,
@@ -437,6 +516,7 @@ export const GuideView: React.FC = () => {
       itinerary: reply.itinerary,
       transitPick: reply.transitPick,
       followUps: reply.followUps,
+      fallbackReason,
     };
     setMessages((prev) => [...prev, botMsg]);
     setIsQuerying(false);
@@ -731,6 +811,12 @@ export const GuideView: React.FC = () => {
                   </span>
                 </div>
 
+                {msg.fallbackReason && (
+                  <p className="guide-fallback-note flex items-center gap-1.5 text-[11px] font-semibold text-[#7A5A1E]">
+                    <Info className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    {msg.fallbackReason === 'offline' ? copy.guide.fallbackOffline : copy.guide.fallbackUnavailable}
+                  </p>
+                )}
                 <p className="text-[13px] text-[#3F3320] leading-relaxed whitespace-pre-line">{msg.text}</p>
 
                 {/* Structured Morning / Midday / Afternoon / Sunset Timeline Card matching Page 13 */}

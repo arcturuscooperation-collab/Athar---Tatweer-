@@ -100,6 +100,8 @@ export const UI_COPY = {
       saveToTrips: 'Save to Trips',
       savedToTrips: 'Saved to Trips',
       groundedBadge: 'Answers only from Athar’s place data',
+      fallbackUnavailable: 'The AI guide couldn’t be reached, so this is Athar’s built-in answer.',
+      fallbackOffline: 'You’re offline, so this is Athar’s built-in answer.',
       prompts: [
         'Help plan my itinerary',
         'How much is food at the Liwa Festival?',
@@ -287,6 +289,8 @@ export const UI_COPY = {
       saveToTrips: 'حفظ في الرحلات',
       savedToTrips: 'تم الحفظ في الرحلات',
       groundedBadge: 'إجابات من بيانات الأماكن في أثر فقط',
+      fallbackUnavailable: 'تعذّر الوصول إلى الدليل الذكي، لذا هذه إجابة أثر المدمجة.',
+      fallbackOffline: 'أنت غير متصل بالإنترنت، لذا هذه إجابة أثر المدمجة.',
       prompts: [
         'ساعدني في تخطيط جدول رحلتي',
         'كم أسعار الطعام في مهرجان ليوا؟',
