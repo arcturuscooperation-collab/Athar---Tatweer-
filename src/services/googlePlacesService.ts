@@ -2,6 +2,7 @@ import { haversineKm, TOWN_COORDS } from '../data/dataset';
 import staticGoogleSnapshotJson from '../data/googlePlacesSnapshot.json';
 import { newestTimestamp } from '../lib/freshness';
 import { curateRecord, looksLikeEmergencyHospital } from './placeCuration';
+import { whatsappNumberFor } from '../lib/whatsapp';
 import { IMAGES } from '../data/images';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from '../lib/supabase';
 import type {
@@ -182,6 +183,18 @@ function fillMissingPhotosFromSnapshot(records: RawCachedGoogleRecord[], town: T
       menu_photos_json: r.menu_photos_json?.length ? r.menu_photos_json : snap.menu_photos_json,
     };
   });
+}
+
+/**
+ * Live searches return at most ~40 places per town and can miss many the snapshot has (Liwa's live
+ * search found far fewer local places). Live data updates the places it covers; saved places it doesn't
+ * cover stay listed, still marked as bundled so they keep their "Saved" label.
+ */
+function mergeLiveWithSnapshot(records: RawCachedGoogleRecord[], town: Town): RawCachedGoogleRecord[] {
+  if (records.length === 0 || records.every((r) => r.bundled_snapshot)) return records;
+  const liveIds = new Set(records.map((r) => r.google_place_id));
+  const savedOnly = readFromStaticGoogleSnapshotSync(town).filter((r) => !liveIds.has(r.google_place_id));
+  return [...records, ...savedOnly];
 }
 
 /** True when a live Google source (Edge Function, direct key or Supabase cache) is configured. */
@@ -535,7 +548,8 @@ function hydrateGoogleRecords(
         distance_to_landmark_ar: `${distKm.toFixed(1)} كم من المركز`,
         lat: rec.lat,
         lng: rec.lng,
-        whatsapp_number: rec.phone_number || null,
+        // Only UAE mobiles can receive WhatsApp; landlines get a Call button instead
+        whatsapp_number: whatsappNumberFor({ phone_number: rec.phone_number }),
         booking_notes_en:
           rec.editorial_summary ||
           `Google Maps listing${rec.phone_number ? ` · ${rec.phone_number}` : ''}.`,
@@ -576,7 +590,8 @@ function hydrateGoogleRecords(
         description_en: withArea(area?.en, rec.editorial_summary || addrEn),
         description_ar: withArea(area?.ar, rec.editorial_summary || addrAr),
         phone_number: rec.phone_number || null,
-        whatsapp_number: rec.phone_number || null,
+        // Only UAE mobiles can receive WhatsApp; landlines get a Call button instead
+        whatsapp_number: whatsappNumberFor({ phone_number: rec.phone_number }),
         whatsapp_prefill_en: `Hello ${rec.name_en}, I found your shop on Athar in ${town} and would like to inquire.`,
         whatsapp_prefill_ar: `مرحباً ${rec.name_ar || rec.name_en}، وجدت متجركم عبر أثر في ${townMeta.label_ar} وأود الاستفسار.`,
         provenance_badge: meta?.provenance_badge || 'Unconfirmed',
@@ -679,7 +694,8 @@ function hydrateGoogleRecords(
       price_level: rec.price_level || null,
       cuisine_en: isDining ? rec.category : null,
       cuisine_ar: isDining ? rec.category_ar : null,
-      whatsapp_number: rec.phone_number || null,
+      // Only UAE mobiles can receive WhatsApp; landlines get a Call button instead
+        whatsapp_number: whatsappNumberFor({ phone_number: rec.phone_number }),
       phone_number: rec.phone_number || null,
       image_url: heroPhoto,
       family_friendly: true,
@@ -1169,7 +1185,7 @@ export async function fetchGooglePlacesForTown(
   }
 
   if (records.length > 0) {
-    records = fillMissingPhotosFromSnapshot(records, town);
+    records = mergeLiveWithSnapshot(fillMissingPhotosFromSnapshot(records, town), town);
     // Only cache fetched data: the bundled snapshot is always available, and caching it would
     // block live retries for the whole TTL after one failed fetch
     if (!records.every((r) => r.bundled_snapshot === true)) {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Accessibility, AlertTriangle, Car, CheckCircle2, Fence } from 'lucide-react';
+import { Accessibility, AlertTriangle, Car, CheckCircle2, Fence, MessageCircle } from 'lucide-react';
 import { getCopy } from '../i18n/translations';
 import { isFreshFetch, savedDateLabel } from '../lib/freshness';
 import type { CrowdStatus, Language, ProvenanceBadge, VehicleTier } from '../types/athar';
@@ -164,3 +164,11 @@ export const OpenStatusPill: React.FC<{ openNow?: boolean | null; lang: Language
     </span>
   );
 };
+
+/** Marks places reachable on WhatsApp (a curated WhatsApp number or a UAE mobile). */
+export const WhatsAppPill: React.FC<{ lang: Language }> = ({ lang }) => (
+  <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F2DF]/95 border border-[#A9CF95] px-2 py-0.5 text-[10px] font-bold text-[#2F5A1E]">
+    <MessageCircle className="w-3 h-3" aria-hidden="true" />
+    {lang === 'ar' ? 'واتساب' : 'WhatsApp'}
+  </span>
+);

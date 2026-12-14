@@ -31,7 +31,13 @@ import {
 } from '../services/atharDataService';
 import { AtharBrandHeader, AtharDuneMark } from '../components/AtharBrandHeader';
 import { VehicleTierPill } from '../components/Badges';
-import type { Language, Poi, Town, TransitRoute } from '../types/athar';
+import {
+  askGuideAgent,
+  buildGuideContext,
+  isGuideAgentConfigured,
+  type GuideHistoryTurn,
+} from '../services/guideAgentService';
+import type { DesertUtility, Language, Poi, Town, TransitRoute } from '../types/athar';
 
 interface ItineraryStop {
   slot_en: string;
@@ -49,9 +55,90 @@ interface ChatMessage {
   sender: 'user' | 'athar';
   text: string;
   time: string;
-  source?: DataSourceMode;
+  source?: DataSourceMode | 'ai';
   itinerary?: ItineraryStop[];
   transitPick?: TransitRoute | null;
+  followUps?: string[];
+}
+
+/**
+ * Offline answers for questions that aren't asking for a day plan. Returns null when the question
+ * should get the itinerary (the original behaviour), so "i need help" no longer gets a sightseeing plan.
+ */
+function buildOfflineIntentReply(
+  prompt: string,
+  targetTown: Town,
+  lang: Language,
+  grounded: GroundedGuideQueryResult,
+  utilities: DesertUtility[]
+): { text: string; transitPick: TransitRoute | null; followUps: string[] } | null {
+  const q = prompt.toLowerCase().trim();
+  const meta = TOWN_COORDS[targetTown];
+  const townName = lang === 'ar' ? meta.label_ar : meta.label_en;
+  const ar = lang === 'ar';
+
+  const emergency =
+    /emergenc|accident|injur|hurt|bleed|lost|stuck|stranded|sos|ambulance|police|fire|help me|طوارئ|حادث|إصاب|نزيف|ضائع|تائه|عالق|إسعاف|شرطة|حريق|أنقذ/.test(q);
+  if (emergency) {
+    const hospital =
+      utilities.find((u) => u.town === targetTown && u.utility_type === 'SEHA Hospital' && u.has_trauma_er) ||
+      utilities.find((u) => u.town === targetTown && u.utility_type === 'SEHA Hospital');
+    const hospitalLine = hospital
+      ? ar
+        ? `\nأقرب مستشفى في بياناتنا: ${hospital.name_ar}${hospital.phone_number ? ` (${hospital.phone_number})` : ''}.`
+        : `\nNearest hospital in our data: ${hospital.name_en}${hospital.phone_number ? ` (${hospital.phone_number})` : ''}.`
+      : '';
+    return {
+      text: ar
+        ? `إذا كانت حالة طارئة، اتصل الآن: 999 للشرطة، 998 للإسعاف، 997 للدفاع المدني. افتح تبويب SOS لمشاركة موقعك.${hospitalLine}`
+        : `If this is an emergency, call now: 999 police, 998 ambulance, 997 civil defence. Open the SOS tab to share your location.${hospitalLine}`,
+      transitPick: null,
+      followUps: ar ? ['أين أقرب محطة وقود؟', 'كيف أشارك موقعي؟'] : ['Where is the nearest fuel station?', 'How do I share my location?'],
+    };
+  }
+
+  const wordCount = q.split(/\s+/).filter(Boolean).length;
+  const help =
+    /^(hi|hello|hey|salam|help|i need help|can you help|what can you do|how does this work|مرحبا|أهلا|اهلا|السلام عليكم|مساعدة|ساعدني|أحتاج مساعدة|ماذا تستطيع)\b/.test(q) &&
+    wordCount <= 6;
+  if (help) {
+    return {
+      text: ar
+        ? `أهلاً! أنا دليل أثر في ${townName}. أستطيع اقتراح أماكن ومطاعم قريبة، وتخطيط يوم كامل، وشرح كيف تصل بالحافلة أو القطار بدون دفع رباعي، وإخبارك بما هو مفتوح الآن. في حالة الطوارئ اتصل بـ 999 أو افتح تبويب SOS. بماذا أساعدك؟`
+        : `Hi! I'm Athar's guide for ${townName}. I can suggest places and restaurants nearby, plan a full day, explain how to get around by bus or train without a 4x4, and tell you what's open now. In an emergency, call 999 or open the SOS tab. What would you like to do?`,
+      transitPick: null,
+      followUps: ar
+        ? [`خطط لي يوماً في ${townName}`, 'أين آكل بالقرب مني؟', 'كيف أصل بدون دفع رباعي؟']
+        : [`Plan a day in ${townName}`, 'Where can I eat nearby?', 'How do I get there without a 4x4?'],
+    };
+  }
+
+  const transitAsk = /\bbus\b|train|rail|taxi|metro|transport|how (do|can) i get|getting there|حافلة|باص|قطار|تاكسي|مترو|مواصلات|كيف أصل/.test(q);
+  if (transitAsk) {
+    const routes = grounded.transit.filter((r) => r.route_type !== 'Stay').slice(0, 3);
+    if (routes.length === 0) {
+      return {
+        text: ar
+          ? `لا تتوفر لدينا مسارات نقل عام لـ ${townName} بعد. يمكنك استخدام سيارات الأجرة أو تطبيقات النقل المحلية.`
+          : `We don't have public transport routes for ${townName} yet. Taxis and local ride-hailing apps are the usual option.`,
+        transitPick: null,
+        followUps: [],
+      };
+    }
+    const lines = routes
+      .map((r) =>
+        ar
+          ? `• ${r.title_ar}: ${r.frequency_ar || r.duration_ar || ''} · ${r.price_aed} د.إ`
+          : `• ${r.title_en}: ${r.frequency_en || r.duration_en || ''} · AED ${r.price_aed}`
+      )
+      .join('\n');
+    return {
+      text: ar ? `خيارات النقل إلى ${townName}:\n${lines}` : `Ways to get to ${townName}:\n${lines}`,
+      transitPick: routes[0],
+      followUps: ar ? ['ما هي أماكن الإقامة القريبة؟'] : ['Where can I stay nearby?'],
+    };
+  }
+  return null;
 }
 
 function nowTime() {
@@ -202,8 +289,8 @@ function buildGroundedItinerary(
     return {
       text:
         lang === 'ar'
-          ? `استناداً إلى سجلات أثر الموثّقة في ${townName}، تتراوح أسعار المأكولات المحلية بين 25 و95 د.إ (${pricesAr || 'تمور وقهوة عربية ومجبوس'}). إليك جدول يوم كامل يتخلله أبرز الموائد الموثّقة:`
-          : `Grounded in verified Athar records for ${townName}, local dishes average AED 25–95 (${pricesEn || 'dates, qahwa & Emirati machboos'}). Here is a full Morning-to-Sunset plan weaving in top local stops:`,
+          ? `استناداً إلى بيانات أثر في ${townName}، تتراوح أسعار المأكولات المحلية بين 25 و95 د.إ (${pricesAr || 'تمور وقهوة عربية ومجبوس'}). إليك جدول يوم كامل يتخلله أبرز الموائد الموثّقة:`
+          : `Based on Athar's data for ${townName}, local dishes average AED 25–95 (${pricesEn || 'dates, qahwa & Emirati machboos'}). Here is a full Morning-to-Sunset plan weaving in top local stops:`,
       itinerary: stops,
       transitPick,
     };
@@ -223,10 +310,10 @@ function buildGroundedItinerary(
   return {
     text:
       lang === 'ar'
-        ? `إليك خطة يوم منظّمة في ${townName} (الصباح، الظهيرة، العصر، الغروب) مستمدة مباشرة من قاعدة بيانات أثر الموثّقة${
+        ? `إليك خطة يوم منظّمة في ${townName} (الصباح، الظهيرة، العصر، الغروب) مستمدة من بيانات أماكن أثر${
             opts?.familyOnly ? ' ومخصّصة للعائلات' : ''
           }:`
-        : `Here is a structured Morning-to-Sunset itinerary for ${townName}, grounded directly in verified Athar POI and transit records${
+        : `Here is a structured Morning-to-Sunset itinerary for ${townName}, built from Athar's place and transit data${
             opts?.familyOnly ? ' (family-friendly & sedan-safe)' : ''
           }:`,
     itinerary: stops,
@@ -246,6 +333,9 @@ export const GuideView: React.FC = () => {
     setActiveTab,
     dataBundle,
     townBannerUrl,
+    pois,
+    utilities,
+    transitRoutes,
   } = useApp();
   const copy = getCopy(lang);
   const currentMeta = TOWN_COORDS[town];
@@ -288,7 +378,56 @@ export const GuideView: React.FC = () => {
       podOnly,
     });
 
-    const reply = buildGroundedItinerary(trimmed, targetTown, lang, grounded, opts);
+    // 1. Real agent (Gemini via the guide-agent Edge Function), grounded in this town's data
+    if (isGuideAgentConfigured()) {
+      const history: GuideHistoryTurn[] = messages.slice(-8).map((m) => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        text: m.text,
+      }));
+      const answer = await askGuideAgent({
+        message: trimmed,
+        lang,
+        town: targetTown,
+        history,
+        context: buildGuideContext(targetTown, pois, transitRoutes, utilities),
+      });
+      if (answer) {
+        const bySlug = new Map(pois.map((p) => [p.slug, p]));
+        const stops: ItineraryStop[] = answer.placeSlugs
+          .map((slug) => bySlug.get(slug))
+          .filter((p): p is Poi => Boolean(p))
+          .map((p) => ({
+            slot_en: p.category,
+            slot_ar: p.category_ar,
+            title_en: p.name_en,
+            title_ar: p.name_ar,
+            desc_en: p.short_description_en,
+            desc_ar: p.short_description_ar,
+            image_url: p.image_url,
+            poi: p,
+          }));
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now() + 1}`,
+            sender: 'athar',
+            text: answer.reply,
+            time: nowTime(),
+            source: 'ai',
+            itinerary: stops,
+            followUps: answer.followUps,
+          },
+        ]);
+        setIsQuerying(false);
+        return;
+      }
+    }
+
+    // 2. Offline / fallback: answer help, emergency and transport questions directly, otherwise plan a day
+    const intent = buildOfflineIntentReply(trimmed, targetTown, lang, grounded, utilities);
+    const reply = intent
+      ? { text: intent.text, itinerary: [] as ItineraryStop[], transitPick: intent.transitPick, followUps: intent.followUps }
+      : { ...buildGroundedItinerary(trimmed, targetTown, lang, grounded, opts), followUps: [] as string[] };
     const botMsg: ChatMessage = {
       id: `a-${Date.now() + 1}`,
       sender: 'athar',
@@ -297,6 +436,7 @@ export const GuideView: React.FC = () => {
       source: grounded.source,
       itinerary: reply.itinerary,
       transitPick: reply.transitPick,
+      followUps: reply.followUps,
     };
     setMessages((prev) => [...prev, botMsg]);
     setIsQuerying(false);
@@ -577,17 +717,21 @@ export const GuideView: React.FC = () => {
                     <span className="text-[10.5px] text-[#7D6C53]">{msg.time}</span>
                   </div>
                   <span className="rounded-full bg-[#EDF3E4] border border-[#C3D2A5] px-2 py-0.5 text-[9.5px] font-bold text-[#3C5022]">
-                    {msg.source === 'supabase'
+                    {msg.source === 'ai'
                       ? lang === 'ar'
-                        ? 'Supabase موثّق'
-                        : 'Live Supabase'
-                      : lang === 'ar'
-                        ? 'محفوظ محلياً'
-                        : 'Offline Verified'}
+                        ? 'ذكاء اصطناعي · بيانات أثر'
+                        : 'AI · Athar data'
+                      : msg.source === 'supabase'
+                        ? lang === 'ar'
+                          ? 'بيانات مباشرة'
+                          : 'Live data'
+                        : lang === 'ar'
+                          ? 'بيانات محفوظة'
+                          : 'Saved data'}
                   </span>
                 </div>
 
-                <p className="text-[13px] text-[#3F3320] leading-relaxed">{msg.text}</p>
+                <p className="text-[13px] text-[#3F3320] leading-relaxed whitespace-pre-line">{msg.text}</p>
 
                 {/* Structured Morning / Midday / Afternoon / Sunset Timeline Card matching Page 13 */}
                 {msg.itinerary && msg.itinerary.length > 0 && (
@@ -677,6 +821,22 @@ export const GuideView: React.FC = () => {
                     <ChevronRight className={`w-4 h-4 text-[#7D6C52] shrink-0 ${isRtl ? 'rotate-180' : ''}`} />
                   </button>
                 )}
+
+                {msg.followUps && msg.followUps.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {msg.followUps.map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        disabled={isQuerying}
+                        onClick={() => void sendMessage(f)}
+                        className="glass-tile rounded-full px-3 py-1.5 text-[11.5px] font-semibold text-[#4D3F2A] text-start disabled:opacity-60"
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )
           )}
@@ -686,8 +846,8 @@ export const GuideView: React.FC = () => {
               <Loader2 className="w-4 h-4 animate-spin text-[#B68227]" />
               <span>
                 {lang === 'ar'
-                  ? 'جارٍ البحث في سجلات أثر الموثّقة...'
-                  : 'Querying verified Athar POIs & transit routes...'}
+                  ? 'جارٍ البحث في بيانات أثر...'
+                  : 'Searching Athar places & transit routes...'}
               </span>
             </div>
           )}

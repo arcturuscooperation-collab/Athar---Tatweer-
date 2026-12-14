@@ -31,6 +31,15 @@ export default {
           500: '#D9A443',
           600: '#BC8429',
         },
+        // Dune-inspired spice palette for the Explore hero: melange glow, amber, night-sand umber, dusk sky
+        spice: {
+          dune: '#EBD5B1',
+          amber: '#E8A54B',
+          melange: '#C4612A',
+          umber: '#2A1A10',
+          dusk: '#7E6177',
+          glow: '#FFF1DA',
+        },
         sos: {
           400: '#DF7A58',
           500: '#C85C3A',

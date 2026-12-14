@@ -130,7 +130,10 @@ Put new code where its kind already lives. A new tab-level screen is a view; any
 - Fix wrong Google data in **`src/data/placeCuration.json`** (exclusions, category fixes, missing Arabic names), not in the snapshot. `src/services/placeCuration.ts` applies it to every source at load time, and drops places that sit in another emirate (Sharjah's East Coast enclaves stay under Fujairah, labelled "Sharjah (East Coast)").
 - Data from the snapshot built into the app is never labelled "Live" — it shows "Saved <date>". Only a recent runtime fetch may say "Live".
 - Google places use **stale-while-revalidate** (`src/hooks/useLiveGoogleTown.ts`): the bundled snapshot renders instantly; when a live source is configured, fresh data replaces it in the background. Open/closed is recomputed in UAE time every 5 minutes (`useClockTick`). Never block first paint on a network call.
-- The **AI Guide must stay grounded**: it answers only from `queryGroundedGuideData` / the app's own data. Don't wire it to invent places, prices, opening hours or routes that aren't in the data.
+- The **AI Guide must stay grounded**. Online it calls the `guide-agent` Edge Function (Gemini Flash; key in the `GEMINI_API_KEY` secret, model in optional `GEMINI_MODEL`, default `gemini-2.5-flash`; enabled with `VITE_GUIDE_USE_AGENT=true`), sending only `buildGuideContext()` data; the function may only link places whose slugs were sent. Offline or on any failure it falls back to the built-in guide (`buildOfflineIntentReply` for help / emergency / transport, otherwise the itinerary). Never let either invent places, prices, hours or routes, and never call a place verified unless its provenance is `Verified`.
+- Live Google data is **merged** with the snapshot, not swapped in: live records update matching places, saved-only places stay (still labelled "Saved").
+- **Bookings happen on Google** (`googleMapsPlaceUrl`): Athar books nothing itself, so never show "booking confirmed". Trips are saved as plans.
+- **WhatsApp** only for a curated number, an OSM `contact:whatsapp` tag, or a UAE mobile (`isUaeMobile`, +971 5X); landlines get a Call button. WhatsApp-reachable places sort first.
 
 ## 10. SOS and safety-critical code
 
