@@ -30,6 +30,21 @@ const MAX_CONTEXT_CHARS = 60_000;
 const MAX_OUTPUT_TOKENS_WITH_THINKING = 2048;
 const GEMINI_TIMEOUT_MS = 25_000;
 const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+// Which models a key may use depends on its tier (free projects are refused some models with a 404).
+// When the chosen model isn't available, these are tried in order and the first that answers is kept.
+const FALLBACK_GEMINI_MODELS = [
+  'gemini-flash-latest',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-3.8-flash',
+  'gemini-2.0-flash',
+];
+// Remembered per function instance so later requests skip models that were refused
+let workingModel: string | null = null;
+
+class ModelUnavailableError extends Error {}
 
 interface GuideRequest {
   message: string;
@@ -156,7 +171,7 @@ async function askGemini(req: GuideRequest, apiKey: string, model: string): Prom
       // Log the upstream detail server-side only; it never contains the key
       const detail = (await res.text()).slice(0, 500);
       console.error(`[guide-agent] Gemini API error HTTP ${res.status} (model ${model}): ${detail}`);
-      if (res.status === 404) throw new Error(`Gemini model "${model}" not found or not available to this key: set GEMINI_MODEL`);
+      if (res.status === 404) throw new ModelUnavailableError(`Gemini model "${model}" is not available to this key`);
       if (res.status === 429) throw new Error('Gemini rate limit reached (free tier quota): try again shortly');
       throw new Error(`AI service error (HTTP ${res.status})`);
     }
@@ -202,7 +217,7 @@ Deno.serve(async (request: Request) => {
     console.error('[guide-agent] GEMINI_API_KEY is not set');
     return jsonResponse({ ok: false, error: 'Guide AI is not configured (missing GEMINI_API_KEY)' }, 503);
   }
-  const model = Deno.env.get('GEMINI_MODEL')?.trim() || DEFAULT_GEMINI_MODEL;
+  const configuredModel = Deno.env.get('GEMINI_MODEL')?.trim() || DEFAULT_GEMINI_MODEL;
 
   let body: unknown;
   try {
@@ -214,7 +229,27 @@ Deno.serve(async (request: Request) => {
   if (typeof req === 'string') return jsonResponse({ ok: false, error: req }, 400);
 
   try {
-    const answer = await askGemini(req, apiKey, model);
+    const candidates = [
+      ...new Set([workingModel, configuredModel, ...FALLBACK_GEMINI_MODELS].filter((m): m is string => Boolean(m))),
+    ];
+    let answer: GuideAnswer | null = null;
+    let model = configuredModel;
+    for (const candidate of candidates) {
+      try {
+        answer = await askGemini(req, apiKey, candidate);
+        model = candidate;
+        workingModel = candidate;
+        break;
+      } catch (err) {
+        // Only a refused model moves on to the next one; any other failure is reported as is
+        if (!(err instanceof ModelUnavailableError)) throw err;
+      }
+    }
+    if (!answer) {
+      throw new Error(
+        `None of these Gemini models are available to this key: ${candidates.join(', ')}. Set GEMINI_MODEL to a model listed for your key in Google AI Studio.`
+      );
+    }
     // Only return slugs that really exist in the data the app sent, so the UI never links to invented places
     const known = new Set(
       (Array.isArray(req.context.places) ? req.context.places : [])
