@@ -27,14 +27,17 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          # Public values only. The Supabase URL and publishable (anon) key are meant to ship to the browser;
-          # every private key stays in Supabase secrets. With none of these set, the app runs on its bundled data.
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-          VITE_GOOGLE_PLACES_USE_EDGE_FUNCTION: ${{ vars.VITE_GOOGLE_PLACES_USE_EDGE_FUNCTION }}
-          VITE_GOOGLE_PLACES_USE_SUPABASE_CACHE: ${{ vars.VITE_GOOGLE_PLACES_USE_SUPABASE_CACHE }}
-          VITE_GUIDE_USE_AGENT: ${{ vars.VITE_GUIDE_USE_AGENT }}
-          VITE_WHATSAPP_USE_EDGE_FUNCTION: ${{ vars.VITE_WHATSAPP_USE_EDGE_FUNCTION }}
+          # Public values only: the Supabase URL and publishable (anon) key are designed to ship to the browser,
+          # and row-level security limits what they can do. Private keys stay in Supabase secrets.
+          # Repository variables, if set, take priority.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://ozewaytyvllnnunhzell.supabase.co/rest/v1/' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'sb_publishable_25OvULhvJ83v2urHI-OIVQ_alpvA5xy' }}
+          # Places come from the Supabase cache, so public visitors never trigger paid Google searches
+          VITE_GOOGLE_PLACES_USE_EDGE_FUNCTION: ${{ vars.VITE_GOOGLE_PLACES_USE_EDGE_FUNCTION || 'false' }}
+          VITE_GOOGLE_PLACES_USE_SUPABASE_CACHE: ${{ vars.VITE_GOOGLE_PLACES_USE_SUPABASE_CACHE || 'true' }}
+          VITE_GUIDE_USE_AGENT: ${{ vars.VITE_GUIDE_USE_AGENT || 'true' }}
+          # whatsapp-send isn't deployed; orders open WhatsApp with the message filled in
+          VITE_WHATSAPP_USE_EDGE_FUNCTION: ${{ vars.VITE_WHATSAPP_USE_EDGE_FUNCTION || 'false' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
