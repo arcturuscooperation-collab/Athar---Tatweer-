@@ -17,6 +17,8 @@ import {
   Star,
   TrainFront,
   Users,
+  CalendarCheck,
+  ExternalLink,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TOWN_COORDS, UAE_TOWNS } from '../data/dataset';
@@ -24,6 +26,7 @@ import { IMAGES } from '../data/images';
 import { getCopy } from '../i18n/translations';
 import { AtharBrandHeader } from '../components/AtharBrandHeader';
 import type { TransitRoute, TripBooking } from '../types/athar';
+import { googleMapsPlaceUrl } from '../lib/googleBooking';
 
 function DeterministicQr({ code }: { code: string }) {
   // Crisp olive-gold deterministic QR matrix matching Page 19
@@ -105,12 +108,13 @@ export const TripsView: React.FC = () => {
   const confirmTrip = (transport: TransitRoute | null, stay: TransitRoute | null) => {
     const tr = transport || travelOptions[0];
     const st = stay || stayOptions[0];
-    const prefix = town === 'Liwa' ? 'LIW' : 'ALN';
+    const townMeta = UAE_TOWNS.find((t) => t.id === town);
+    const prefix = town.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
     const ref = `ATH-${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
     const booking: TripBooking = {
       reference: ref,
-      destination_en: town === 'Liwa' ? 'Liwa Festival, Abu Dhabi' : 'Al Ain, UAE',
-      destination_ar: town === 'Liwa' ? 'مهرجان ليوا، أبوظبي' : 'العين، الإمارات',
+      destination_en: `${townMeta?.label_en ?? town}, ${townMeta?.emirate_en ?? 'UAE'}`,
+      destination_ar: `${townMeta?.label_ar ?? town}، ${townMeta?.emirate_ar ?? 'الإمارات'}`,
       dates_en: dateOptions[datesIdx].en,
       dates_ar: dateOptions[datesIdx].ar,
       travellers_en: travellersEn,
@@ -121,6 +125,7 @@ export const TripsView: React.FC = () => {
       transport_ar: tr ? tr.title_ar : 'حافلة بين المدن',
       totalAed: (tr?.price_aed || 0) * totalTravellers + (st ? st.price_aed * 2 : 0),
       createdAt: Date.now(),
+      stay_google_url: st ? googleMapsPlaceUrl({ ...st, town }) : null,
     };
     addBooking(booking);
     setConfirmedBooking(booking);
@@ -199,6 +204,20 @@ export const TripsView: React.FC = () => {
               </h1>
               <p className="text-xs text-[#6B5B44] mt-1">{copy.trips.bookingConfirmed}</p>
             </div>
+
+            {confirmedBooking.stay_google_url && (
+              <a
+                id="trip-book-stay-google"
+                href={confirmedBooking.stay_google_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="whatsapp-olive-pill w-full rounded-full py-3 px-4 text-[13px] font-bold flex items-center justify-center gap-2"
+              >
+                <CalendarCheck className="w-4 h-4" />
+                <span>{copy.trips.bookStayOnGoogle}</span>
+                <ExternalLink className="w-3.5 h-3.5 opacity-70" />
+              </a>
+            )}
 
             {/* Summary glass rows */}
             <div className="space-y-2 text-start">
@@ -670,7 +689,7 @@ export const TripsView: React.FC = () => {
         {bookings.length > 0 && (
           <section className="space-y-2 pt-1">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#7A684C] px-1">
-              {lang === 'ar' ? 'حجوزاتك المؤكدة' : 'Your Confirmed Bookings'}
+              {lang === 'ar' ? 'خطط رحلاتك' : 'Your Trip Plans'}
             </h3>
             {bookings.slice(0, 3).map((b) => (
               <button

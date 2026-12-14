@@ -325,4 +325,6 @@ export interface TripBooking {
   transport_ar: string;
   totalAed: number;
   createdAt: number;
+  /** Google Maps page where the stay can actually be booked (Athar itself books nothing). */
+  stay_google_url?: string | null;
 }

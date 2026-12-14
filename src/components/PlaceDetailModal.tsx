@@ -20,8 +20,10 @@ import {
   Ticket,
   UtensilsCrossed,
   X,
+  CalendarCheck,
 } from 'lucide-react';
 import { whatsappNumberFor } from '../lib/whatsapp';
+import { googleMapsPlaceUrl } from '../lib/googleBooking';
 import { useApp } from '../context/AppContext';
 import { googleMapsDirectionsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
 import { IMAGES } from '../data/images';
@@ -609,11 +611,11 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
                         : `Send Order via WhatsApp API · AED ${selectedTotalAed}`
                       : isWhatsAppCloudApiLive()
                         ? lang === 'ar'
-                          ? 'احجز أو اطلب عبر واتساب API'
-                          : 'Reserve / Order via WhatsApp Cloud API'
+                          ? 'اطلب أو استفسر عبر واتساب API'
+                          : 'Order / ask via WhatsApp Cloud API'
                         : lang === 'ar'
-                          ? 'تواصل واحجز عبر واتساب'
-                          : 'Reserve / Order on WhatsApp'}
+                          ? 'اطلب أو استفسر عبر واتساب'
+                          : 'Order / ask on WhatsApp'}
                   </span>
                 </button>
               )}
@@ -646,7 +648,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
               className="mt-3 gold-pill w-full rounded-full py-2.5 px-4 text-xs font-bold flex items-center justify-center gap-2"
             >
               <Phone className="w-4 h-4" />
-              <span>{lang === 'ar' ? 'اتصل للحجز (لا يوجد واتساب)' : 'Call to reserve (no WhatsApp)'}</span>
+              <span>{lang === 'ar' ? 'اتصل بالمكان (لا يوجد واتساب)' : 'Call the venue (no WhatsApp)'}</span>
             </a>
           )}
 
@@ -662,8 +664,8 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
                 {waSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
                 <span>
                   {lang === 'ar'
-                    ? 'تواصل أو احجز عبر واتساب'
-                    : 'Message / Reserve via WhatsApp'}
+                    ? 'تواصل أو استفسر عبر واتساب'
+                    : 'Message / ask on WhatsApp'}
                 </span>
               </button>
               {waResult && (
@@ -751,8 +753,29 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
             )}
           </div>
 
+          {/* Bookings happen on Google: its place page shows Reserve / Book / tickets where the venue supports them */}
+          <a
+            id="place-detail-book-google"
+            href={googleMapsPlaceUrl(poi)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3.5 whatsapp-olive-pill w-full rounded-full py-2.5 px-4 text-xs font-bold flex items-center justify-center gap-2"
+          >
+            <CalendarCheck className="w-4 h-4 shrink-0" />
+            <span>
+              {isDining
+                ? lang === 'ar'
+                  ? 'احجز طاولة على Google'
+                  : 'Reserve a table on Google'
+                : lang === 'ar'
+                  ? 'احجز أو اشترِ التذاكر على Google'
+                  : 'Book or get tickets on Google'}
+            </span>
+            <ExternalLink className="w-3 h-3 opacity-70 shrink-0" />
+          </a>
+
           {/* Action Buttons matching Page 6 */}
-          <div className="flex items-center gap-2 mt-3.5">
+          <div className="flex items-center gap-2 mt-2.5">
             <a
               id="place-detail-directions"
               href={googleMapsDirectionsUrl(poi.lat, poi.lng)}
