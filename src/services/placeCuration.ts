@@ -81,6 +81,7 @@ export interface CurableRecord {
   entity_kind?: EntityKind;
   category: string;
   category_ar: string;
+  name_en?: string;
   name_ar?: string | null;
   lat?: number;
   lng?: number;
@@ -108,15 +109,21 @@ export function curateRecord<T extends CurableRecord>(rec: T, town: Town): Curat
   }
 
   const override = id ? OVERRIDES.get(id) : undefined;
-  const nameAr = id && !HAS_ARABIC.test(rec.name_ar || '') ? NAME_AR[id] : undefined;
+  const split = 'name_en' in rec && typeof rec.name_en === 'string' ? splitBilingualName(rec.name_en, rec.name_ar) : null;
+  const nameEn = split && split.en !== rec.name_en ? split.en : undefined;
+  const nameAr =
+    id && !HAS_ARABIC.test(rec.name_ar || '')
+      ? NAME_AR[id] ?? (split?.ar && HAS_ARABIC.test(split.ar) ? split.ar : undefined)
+      : undefined;
   const record: T =
-    override || nameAr
+    override || nameAr || nameEn
       ? {
           ...rec,
           ...(override?.entity_kind ? { entity_kind: override.entity_kind } : {}),
           ...(override?.category ? { category: override.category } : {}),
           ...(override?.category_ar ? { category_ar: override.category_ar } : {}),
           ...(nameAr ? { name_ar: nameAr } : {}),
+          ...(nameEn ? { name_en: nameEn } : {}),
         }
       : rec;
 
@@ -131,6 +138,22 @@ export function curateRecord<T extends CurableRecord>(rec: T, town: Town): Curat
     };
   }
   return null;
+}
+
+/**
+ * Some businesses register bilingual names on Google ("Al Khayma Restaurant | مطعم الخيمة", "Fairmont Cafe فيرمونت كافيه").
+ * Split them so English mode shows the English part and Arabic mode the Arabic part.
+ */
+export function splitBilingualName(nameEn: string, nameAr?: string | null): { en: string; ar: string | null } {
+  const hasArabicLetters = /[\u0600-\u06FF]/;
+  if (!hasArabicLetters.test(nameEn)) return { en: nameEn, ar: nameAr ?? null };
+  // Latin part: everything up to where the Arabic starts, minus trailing separators
+  const firstArabic = nameEn.search(hasArabicLetters);
+  const latin = nameEn.slice(0, firstArabic).replace(/[\s|\-–—:،,]+$/u, '').trim();
+  const arabic = nameEn.slice(firstArabic).replace(/^[\s|\-–—:،,]+/u, '').trim();
+  const en = /[A-Za-z]/.test(latin) ? latin : nameEn;
+  const ar = nameAr && hasArabicLetters.test(nameAr) ? nameAr : arabic || nameAr || null;
+  return { en, ar };
 }
 
 /**

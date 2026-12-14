@@ -202,8 +202,8 @@ function buildGroundedItinerary(
     return {
       text:
         lang === 'ar'
-          ? `استناداً إلى سجلات أثر الموثّقة في ${townName}، تتراوح أسعار المأكولات المحلية بين 25 و95 د.إ (${pricesAr || 'تمور وقهوة عربية ومجبوس'}). إليك جدول يوم كامل يتخلله أبرز الموائد الموثّقة:`
-          : `Grounded in verified Athar records for ${townName}, local dishes average AED 25–95 (${pricesEn || 'dates, qahwa & Emirati machboos'}). Here is a full Morning-to-Sunset plan weaving in top local stops:`,
+          ? `استناداً إلى بيانات أثر في ${townName}، تتراوح أسعار المأكولات المحلية بين 25 و95 د.إ (${pricesAr || 'تمور وقهوة عربية ومجبوس'}). إليك جدول يوم كامل يتخلله أبرز الموائد الموثّقة:`
+          : `Based on Athar's data for ${townName}, local dishes average AED 25–95 (${pricesEn || 'dates, qahwa & Emirati machboos'}). Here is a full Morning-to-Sunset plan weaving in top local stops:`,
       itinerary: stops,
       transitPick,
     };
@@ -223,10 +223,10 @@ function buildGroundedItinerary(
   return {
     text:
       lang === 'ar'
-        ? `إليك خطة يوم منظّمة في ${townName} (الصباح، الظهيرة، العصر، الغروب) مستمدة مباشرة من قاعدة بيانات أثر الموثّقة${
+        ? `إليك خطة يوم منظّمة في ${townName} (الصباح، الظهيرة، العصر، الغروب) مستمدة من بيانات أماكن أثر${
             opts?.familyOnly ? ' ومخصّصة للعائلات' : ''
           }:`
-        : `Here is a structured Morning-to-Sunset itinerary for ${townName}, grounded directly in verified Athar POI and transit records${
+        : `Here is a structured Morning-to-Sunset itinerary for ${townName}, built from Athar's place and transit data${
             opts?.familyOnly ? ' (family-friendly & sedan-safe)' : ''
           }:`,
     itinerary: stops,
@@ -579,11 +579,11 @@ export const GuideView: React.FC = () => {
                   <span className="rounded-full bg-[#EDF3E4] border border-[#C3D2A5] px-2 py-0.5 text-[9.5px] font-bold text-[#3C5022]">
                     {msg.source === 'supabase'
                       ? lang === 'ar'
-                        ? 'Supabase موثّق'
-                        : 'Live Supabase'
+                        ? 'بيانات مباشرة'
+                        : 'Live data'
                       : lang === 'ar'
-                        ? 'محفوظ محلياً'
-                        : 'Offline Verified'}
+                        ? 'بيانات محفوظة'
+                        : 'Saved data'}
                   </span>
                 </div>
 
@@ -686,8 +686,8 @@ export const GuideView: React.FC = () => {
               <Loader2 className="w-4 h-4 animate-spin text-[#B68227]" />
               <span>
                 {lang === 'ar'
-                  ? 'جارٍ البحث في سجلات أثر الموثّقة...'
-                  : 'Querying verified Athar POIs & transit routes...'}
+                  ? 'جارٍ البحث في بيانات أثر...'
+                  : 'Searching Athar places & transit routes...'}
               </span>
             </div>
           )}
