@@ -226,6 +226,23 @@ function classifyPlace(
 }
 
 /**
+ * Google Text Search only *biases* results toward the town, so popular places from other cities
+ * (e.g. Dubai or Abu Dhabi city for a Liwa query) come back too. Anything farther than this from the
+ * town centre is dropped before caching. Keep in step with OUTSIDE_TOWN rule in src/services/placeCuration.ts.
+ */
+function maxTownDistanceKm(town: TownSpec): number {
+  return Math.max(40, (town.radiusM / 1000) * 3);
+}
+
+function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const h =
+    Math.sin(toRad(lat2 - lat1) / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lng2 - lng1) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+/**
  * Google photo lookups (`/media`) are billed per photo and are switched OFF by default.
  * Set the Edge Function secret GOOGLE_PHOTOS_ENABLED=true to turn them back on.
  * While off, records come back with empty photos_json and the app keeps the photos it already has.
@@ -847,6 +864,7 @@ Deno.serve(async (req: Request) => {
       ];
 
       const seenIds = new Set<string>();
+      let droppedOutsideTown = 0;
       const records: CachedGoogleRecord[] = [];
       const nowIso = new Date().toISOString();
       const expIso = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
@@ -867,6 +885,10 @@ Deno.serve(async (req: Request) => {
               }
               if (seenIds.has(p.id)) return null;
               seenIds.add(p.id);
+              if (distanceKm(town.lat, town.lng, p.location.latitude, p.location.longitude) > maxTownDistanceKm(town)) {
+                droppedOutsideTown++;
+                return null;
+              }
 
               const cls = classifyPlace(
                 bucket,
@@ -943,6 +965,10 @@ Deno.serve(async (req: Request) => {
           for (const rec of list) {
             if (seenIds.has(rec.google_place_id)) continue;
             seenIds.add(rec.google_place_id);
+            if (distanceKm(town.lat, town.lng, rec.lat, rec.lng) > maxTownDistanceKm(town)) {
+              droppedOutsideTown++;
+              continue;
+            }
             records.push(rec);
           }
         }
@@ -961,6 +987,7 @@ Deno.serve(async (req: Request) => {
         ok: true,
         town: town.id,
         fromCache: false,
+        droppedOutsideTown,
         cacheWrite,
         serverKeySource: serverKey.source,
         googlePhotosEnabled: GOOGLE_PHOTOS_ENABLED,
