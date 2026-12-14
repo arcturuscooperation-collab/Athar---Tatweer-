@@ -185,6 +185,18 @@ function fillMissingPhotosFromSnapshot(records: RawCachedGoogleRecord[], town: T
   });
 }
 
+/**
+ * Live searches return at most ~40 places per town and can miss many the snapshot has (Liwa's live
+ * search found far fewer local places). Live data updates the places it covers; saved places it doesn't
+ * cover stay listed, still marked as bundled so they keep their "Saved" label.
+ */
+function mergeLiveWithSnapshot(records: RawCachedGoogleRecord[], town: Town): RawCachedGoogleRecord[] {
+  if (records.length === 0 || records.every((r) => r.bundled_snapshot)) return records;
+  const liveIds = new Set(records.map((r) => r.google_place_id));
+  const savedOnly = readFromStaticGoogleSnapshotSync(town).filter((r) => !liveIds.has(r.google_place_id));
+  return [...records, ...savedOnly];
+}
+
 /** True when a live Google source (Edge Function, direct key or Supabase cache) is configured. */
 export function isGoogleLiveBackendConfigured(): boolean {
   return getGooglePlacesMode() !== 'google_snapshot';
@@ -1173,7 +1185,7 @@ export async function fetchGooglePlacesForTown(
   }
 
   if (records.length > 0) {
-    records = fillMissingPhotosFromSnapshot(records, town);
+    records = mergeLiveWithSnapshot(fillMissingPhotosFromSnapshot(records, town), town);
     // Only cache fetched data: the bundled snapshot is always available, and caching it would
     // block live retries for the whole TTL after one failed fetch
     if (!records.every((r) => r.bundled_snapshot === true)) {
