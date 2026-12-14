@@ -42,6 +42,7 @@ import {
 } from '../services/whatsappApiService';
 import { AtharBrandHeader } from '../components/AtharBrandHeader';
 import type { DesertUtility } from '../types/athar';
+import { activateProps } from '../lib/activate';
 
 const SOS_OFFLINE_SNAPSHOT_KEY = 'athar_offline_sos_snapshot_v1';
 const SOS_CONTACT_KEY = 'athar_sos_whatsapp_contact_v1';
@@ -649,10 +650,11 @@ export const SosView: React.FC = () => {
             e.currentTarget.src = IMAGES.fort;
           }}
           className="w-full h-full object-cover opacity-55"
+          // A faint backdrop only: the crest, title and SOS button sit on top, so a busy photo made them hard to read
           style={{
-            maskImage: 'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, black 40%, transparent 100%)',
+            maskImage: 'linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.28) 45%, transparent 100%)',
             WebkitMaskImage:
-              'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, black 40%, transparent 100%)',
+              'linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.28) 45%, transparent 100%)',
           }}
         />
       </div>
@@ -1174,7 +1176,7 @@ export const SosView: React.FC = () => {
               return (
                 <div
                   key={u.slug}
-                  onClick={() => {
+                  {...activateProps(() => {
                     setCustomHelpTarget({
                       name_en: u.name_en,
                       name_ar: u.name_ar,
@@ -1185,7 +1187,7 @@ export const SosView: React.FC = () => {
                       distKm: dist,
                     });
                     setRouteTargetKind('custom');
-                  }}
+                  })}
                   className={`glass-panel rounded-[20px] px-3.5 py-2.5 flex items-center gap-3 cursor-pointer transition ${
                     isFocused ? 'ring-2 ring-[#A61712]/70' : ''
                   }`}

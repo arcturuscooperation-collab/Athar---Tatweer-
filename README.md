@@ -8,6 +8,14 @@ Built for the **Tatweer Hackathon, Track 2: Community**.
 
 ---
 
+## Try it
+
+**Live app:** https://arcturuscooperation-collab.github.io/Athar---Tatweer-/
+
+Open it on a phone for the intended layout. It can be installed to the home screen, and SOS works offline.
+
+Every push to `main` rebuilds and republishes it (`.github/workflows/deploy-pages.yml`). The build reads only public values from the repository's Actions variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and the `VITE_*_USE_*` switches. Private keys (Google, Gemini, WhatsApp, the Supabase secret key) stay in Supabase secrets. With no variables set, the site still works on the bundled data.
+
 ## The Problem
 
 - Visitors can't tell which desert roads a normal sedan can handle, and signal drops exactly where help is hardest to reach.

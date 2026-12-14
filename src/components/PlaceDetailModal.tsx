@@ -49,6 +49,7 @@ import {
 } from './Badges';
 import { AtharDuneMark } from './AtharBrandHeader';
 import type { PlacePhoto, Poi } from '../types/athar';
+import { activateProps } from '../lib/activate';
 
 interface PlaceDetailModalProps {
   poi: Poi;
@@ -227,7 +228,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
               src={heroPhoto?.url || fallbackImg}
               alt={lang === 'ar' ? displayNameAr : poi.name_en}
               referrerPolicy="no-referrer"
-              onClick={() => heroPhoto && setLightboxPhoto(heroPhoto)}
+              {...activateProps(() => heroPhoto && setLightboxPhoto(heroPhoto))}
               onError={(e) => {
                 e.currentTarget.src = fallbackImg;
               }}

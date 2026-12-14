@@ -29,6 +29,7 @@ import {
 import { AtharBrandHeader, AtharDuneMark } from '../components/AtharBrandHeader';
 import { CrowdPill, DataSourcePill, OpenStatusPill, ProvenancePill } from '../components/Badges';
 import type { SouqStore } from '../types/athar';
+import { activateProps } from '../lib/activate';
 
 const CATEGORIES: { id: string; en: string; ar: string }[] = [
   { id: 'All', en: 'All', ar: 'الكل' },
@@ -304,7 +305,8 @@ export const SouqView: React.FC = () => {
                   return (
                     <div
                       key={item.slug}
-                      onClick={() => toggleItem(item.slug)}
+                      {...activateProps(() => toggleItem(item.slug))}
+                      aria-pressed={isSelected}
                       className={`text-start rounded-[22px] overflow-hidden cursor-pointer transition active:scale-[0.98] ${
                         isSelected ? 'glass-card-highlight ring-2 ring-[#D69B34]/60' : 'glass-panel'
                       }`}
@@ -554,10 +556,10 @@ export const SouqView: React.FC = () => {
           {displayedStores.map((store) => (
             <div
               key={store.slug}
-              onClick={() => {
+              {...activateProps(() => {
                 setSelectedStore(store);
                 setSelectedItemSlugs([]);
-              }}
+              })}
               className="glass-panel rounded-[24px] p-3 flex items-center gap-3 cursor-pointer transition-transform active:scale-[0.99]"
             >
               <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
