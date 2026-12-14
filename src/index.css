@@ -603,3 +603,91 @@ html.dark .maplibregl-popup-content {
 html.dark .maplibregl-popup-tip {
   border-top-color: rgba(24, 17, 11, 0.96) !important;
 }
+
+/* ---------------------------------------------------------------------------
+   Explore hero — Dune-inspired "spice" treatment (front page only)
+   Town photo → dusk-violet sky → melange glow at the horizon → page sand.
+   --------------------------------------------------------------------------- */
+.explore-hero {
+  min-height: 21rem;
+}
+
+.explore-hero-dusk {
+  background:
+    radial-gradient(120% 34% at 50% 66%, rgba(232, 165, 75, 0.42) 0%, rgba(196, 97, 42, 0.2) 45%, rgba(196, 97, 42, 0) 100%),
+    linear-gradient(
+      180deg,
+      rgba(42, 26, 16, 0.62) 0%,
+      rgba(126, 97, 119, 0.38) 34%,
+      rgba(196, 97, 42, 0.16) 66%,
+      rgba(196, 97, 42, 0) 100%
+    );
+}
+
+/* Photo fades out into the page instead of ending on a hard edge */
+.explore-hero > img {
+  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 55%, transparent 100%);
+}
+
+/* Slim spice band on the weather card (the photo lives in the hero) */
+.explore-card-band {
+  background:
+    radial-gradient(80% 140% at 85% 0%, rgba(232, 165, 75, 0.55) 0%, rgba(232, 165, 75, 0) 60%),
+    linear-gradient(100deg, #7e6177 0%, #b0684a 55%, #e0a050 100%);
+}
+
+/* Keeps light text legible over any town photo */
+.athar-on-photo-text {
+  text-shadow: 0 1px 2px rgba(42, 26, 16, 0.55), 0 0 18px rgba(42, 26, 16, 0.35);
+}
+
+/* Spice accent for the active state on the front page: amber into melange, umber text */
+.explore-spice .gold-pill {
+  background: linear-gradient(100deg, #f7d6a0 0%, #eeb15e 46%, #de8a43 100%);
+  border-color: rgba(255, 241, 218, 0.95);
+  color: #2a1a10;
+  box-shadow:
+    0 8px 20px -6px rgba(196, 97, 42, 0.5),
+    0 2px 6px -2px rgba(232, 165, 75, 0.35),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.85);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .explore-hero img {
+    animation: explore-hero-settle 1.4s ease-out both;
+  }
+}
+
+@keyframes explore-hero-settle {
+  from {
+    transform: scale(1.06);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+html.dark .explore-hero-dusk {
+  background:
+    radial-gradient(120% 34% at 50% 66%, rgba(196, 97, 42, 0.38) 0%, rgba(126, 61, 30, 0.18) 45%, rgba(126, 61, 30, 0) 100%),
+    linear-gradient(
+      180deg,
+      rgba(16, 11, 7, 0.7) 0%,
+      rgba(76, 52, 78, 0.45) 36%,
+      rgba(120, 58, 26, 0.2) 66%,
+      rgba(120, 58, 26, 0) 100%
+    );
+}
+
+html.dark .explore-card-band {
+  background:
+    radial-gradient(80% 140% at 85% 0%, rgba(196, 97, 42, 0.5) 0%, rgba(196, 97, 42, 0) 60%),
+    linear-gradient(100deg, #3f2c3c 0%, #6e3a22 60%, #9a5a26 100%);
+}
+
+html.dark .explore-spice .gold-pill {
+  background: linear-gradient(100deg, #eeb15e 0%, #d47a3a 55%, #b25a26 100%) !important;
+  border-color: rgba(255, 220, 170, 0.45) !important;
+  color: #1b0f07 !important;
+}

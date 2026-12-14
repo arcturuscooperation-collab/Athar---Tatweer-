@@ -342,10 +342,39 @@ export const ExploreView: React.FC = () => {
   const currentStory = heritageStories[storyIdx % Math.max(1, heritageStories.length)];
 
   return (
-    <div className="pb-28">
-      <AtharBrandHeader subtitleMode="tagline" />
+    <div className="pb-28 explore-spice">
+      {/* Town hero: the town's own photo under a Dune-style dusk wash, the one bold element of the page */}
+      <section className="explore-hero relative isolate overflow-hidden">
+        <img
+          src={heroImage}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 -z-20 h-full w-full object-cover"
+        />
+        <div aria-hidden="true" className="explore-hero-dusk absolute inset-0 -z-10" />
+        <AtharBrandHeader subtitleMode="tagline" onPhoto />
+        <div className="px-5 pt-5 pb-16 text-center">
+          <h1
+            className={`text-spice-glow athar-on-photo-text leading-[0.92] ${
+              lang === 'ar' ? 'font-arabic text-[46px] font-bold' : 'font-display text-[60px] font-semibold'
+            }`}
+          >
+            {townLabel}
+          </h1>
+          <p className="mt-2 text-[12.5px] font-semibold text-spice-glow/90 athar-on-photo-text">
+            {lang === 'ar' ? origin.emirate_ar : origin.emirate_en}
+            {Number.isFinite(weather.tempC) && (
+              <span className="ms-2 inline-flex items-center rounded-full bg-spice-umber/35 px-2 py-0.5 tabular-nums backdrop-blur-sm">
+                {weather.tempC}°
+                {!weather.isLive && <span className="ms-1 opacity-75">{lang === 'ar' ? 'تقديري' : 'est.'}</span>}
+              </span>
+            )}
+          </p>
+        </div>
+      </section>
 
-      <div className="px-4 space-y-3.5">
+      <div className="px-4 space-y-3.5 relative z-10 -mt-10">
         {/* Search Input Bar matching Pages 4 & 5 with live Microphone Voicebox */}
         <form onSubmit={handleSearchSubmit} className="relative space-y-2">
           <div className="glass-tile rounded-full px-3.5 py-2.5 flex items-center gap-2.5">
@@ -490,18 +519,8 @@ export const ExploreView: React.FC = () => {
           <div className="space-y-4 athar-fade-up">
             {/* Hero Town Scenic Banner + Frosted Live Open-Meteo Weather Panel (Page 4) */}
             <section className="relative rounded-[28px] overflow-hidden shadow-glass border border-white/75">
-              {/* Scenic header photo */}
-              <div className="relative h-40">
-                <img
-                  src={heroImage}
-                  alt={townLabel}
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    e.currentTarget.src = fallbackHeroImage;
-                  }}
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-transparent to-[#F4EAD8]" />
+              {/* Spice band holding data status; the town photo now lives in the hero above, so it isn't repeated */}
+              <div className="relative h-16 explore-card-band">
 
                 {/* Crisp, non-flickering Live Sync Status + isolated UAE GST Clock Pill (top-start) */}
                 <div className="absolute top-3 start-3 flex items-center gap-1.5 z-10">
@@ -544,26 +563,18 @@ export const ExploreView: React.FC = () => {
                   <UaeClockPill lang={lang} />
                 </div>
 
-                {/* Town pin callout matching Page 4 */}
-                <div className="absolute top-12 end-5 flex flex-col items-center">
-                  <div className="glass-panel rounded-full px-3 py-1 text-xs font-bold text-[#342919] flex items-center gap-1 shadow-md">
-                    <MapPin className="w-3.5 h-3.5 text-[#B47D22]" />
-                    <span>{townLabel}</span>
-                  </div>
-                  <span className="mt-1.5 w-3 h-3 rounded-full bg-[#E8B750] ring-4 ring-white/85 shadow" />
-                </div>
               </div>
 
               {/* Overlapping Frosted Glass Weather Sheet (Page 4) */}
-              <div className="-mt-7 relative z-10 glass-panel rounded-t-[28px] p-4">
+              <div className="-mt-4 relative z-10 glass-panel rounded-t-[28px] p-4">
                 <div className="w-10 h-1 rounded-full bg-[#8D7D63]/35 mx-auto mb-3" />
 
                 <div className="flex items-start justify-between">
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <h1 className="text-[20px] font-bold text-[#322717]">
+                      <h2 className="text-[20px] font-bold text-[#322717]">
                         {copy.explore.todayIn} {townLabel}
-                      </h1>
+                      </h2>
                       {weather.isLive ? (
                         <span className="rounded-full bg-[#EDF3E4] border border-[#C3D2A5] px-2 py-0.5 text-[9.5px] font-bold text-[#3C5022]">
                           {lang === 'ar' ? 'مباشر' : 'Open-Meteo'}
