@@ -378,7 +378,7 @@ export const GuideView: React.FC = () => {
       podOnly,
     });
 
-    // 1. Real agent (Claude via the guide-agent Edge Function), grounded in this town's data
+    // 1. Real agent (Gemini via the guide-agent Edge Function), grounded in this town's data
     if (isGuideAgentConfigured()) {
       const history: GuideHistoryTurn[] = messages.slice(-8).map((m) => ({
         role: m.sender === 'user' ? 'user' : 'assistant',

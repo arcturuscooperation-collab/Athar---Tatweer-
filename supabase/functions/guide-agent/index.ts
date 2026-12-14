@@ -1,11 +1,12 @@
 // =============================================================================
 // ATHAR — guide-agent Edge Function
-// Answers visitor questions with Claude, using ONLY the town data the app sends
-// (places, transit, emergency info). The Anthropic key never leaves the server.
+// Answers visitor questions with Gemini Flash, using ONLY the town data the app sends
+// (places, transit, emergency info). The Gemini key never leaves the server.
 //
 // Secrets (Supabase → Edge Functions → Secrets):
-//   - ANTHROPIC_API_KEY   (required)
-//   - GUIDE_MODEL         (optional, default 'claude-haiku-5-5')
+//   - GEMINI_API_KEY      (required; create one in Google AI Studio)
+//   - GEMINI_MODEL        (optional, default 'gemini-2.5-flash'). Which models are on the free tier
+//                         is shown in AI Studio (https://aistudio.google.com/rate-limit); set this to one of them.
 //
 // Deploy with JWT verification off, like places-proxy:
 //   npx supabase functions deploy guide-agent --no-verify-jwt
@@ -26,8 +27,9 @@ const TOWNS = [
 const MAX_MESSAGE_CHARS = 600;
 const MAX_HISTORY_TURNS = 8;
 const MAX_CONTEXT_CHARS = 60_000;
-const MAX_OUTPUT_TOKENS = 900;
-const ANTHROPIC_TIMEOUT_MS = 25_000;
+const MAX_OUTPUT_TOKENS_WITH_THINKING = 2048;
+const GEMINI_TIMEOUT_MS = 25_000;
+const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 
 interface GuideRequest {
   message: string;
@@ -94,84 +96,96 @@ Rules:
 - Bookings happen on Google Maps, not in Athar. Messaging uses WhatsApp only where a place has whatsapp: true.
 - Be concise and practical (under 150 words unless asked for a full plan). Use short paragraphs or a short list. No markdown headings.
 - Reply in ${language}.
-- Use the respond tool. In place_slugs, list up to 6 slugs of places you mention, exactly as they appear in <town_data>, in the order you mention them. In follow_ups, give up to 3 short follow-up questions the visitor might ask next, in ${language}.`;
+- Respond with JSON matching the schema. In "reply" put the answer. In "place_slugs", list up to 6 slugs of places you mention, exactly as they appear in <town_data>, in the order you mention them. In "follow_ups", give up to 3 short follow-up questions the visitor might ask next, in ${language}.`;
 }
 
-const RESPOND_TOOL = {
-  name: 'respond',
-  description: 'Send the answer to the visitor.',
-  input_schema: {
-    type: 'object',
-    properties: {
-      reply: { type: 'string', description: 'The answer shown to the visitor.' },
-      place_slugs: {
-        type: 'array',
-        items: { type: 'string' },
-        maxItems: 6,
-        description: 'Slugs (from town_data) of the places mentioned, in order.',
-      },
-      follow_ups: {
-        type: 'array',
-        items: { type: 'string' },
-        maxItems: 3,
-        description: 'Short follow-up questions the visitor might ask next.',
-      },
+// Gemini structured output: the reply always comes back as this JSON object
+const RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    reply: { type: 'STRING', description: 'The answer shown to the visitor.' },
+    place_slugs: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+      description: 'Slugs (from town_data) of the places mentioned, in order. At most 6.',
     },
-    required: ['reply', 'place_slugs', 'follow_ups'],
+    follow_ups: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+      description: 'Up to 3 short follow-up questions the visitor might ask next.',
+    },
   },
+  required: ['reply', 'place_slugs', 'follow_ups'],
 };
 
-async function askClaude(req: GuideRequest, apiKey: string, model: string): Promise<GuideAnswer> {
-  const messages = [
-    ...req.history.map((h) => ({ role: h.role, content: h.text })),
+async function askGemini(req: GuideRequest, apiKey: string, model: string): Promise<GuideAnswer> {
+  const contents = [
+    ...req.history.map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] })),
     {
       role: 'user',
-      content: `<town_data>\n${JSON.stringify(req.context)}\n</town_data>\n\nVisitor question: ${req.message}`,
+      parts: [{ text: `<town_data>\n${JSON.stringify(req.context)}\n</town_data>\n\nVisitor question: ${req.message}` }],
     },
   ];
-  // The API requires the conversation to start with a user turn
-  while (messages.length > 1 && messages[0].role !== 'user') messages.shift();
+  // Gemini expects the conversation to start with a user turn
+  while (contents.length > 1 && contents[0].role !== 'user') contents.shift();
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ANTHROPIC_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: MAX_OUTPUT_TOKENS,
-        system: systemPrompt(req),
-        messages,
-        tools: [RESPOND_TOOL],
-        tool_choice: { type: 'tool', name: 'respond' },
-      }),
-    });
+    // Key goes in a header, not the URL, so it can't end up in request logs
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt(req) }] },
+          contents,
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: RESPONSE_SCHEMA,
+            temperature: 0.4,
+            // Flash models may "think" first, which counts toward this limit, so leave headroom
+            maxOutputTokens: MAX_OUTPUT_TOKENS_WITH_THINKING,
+          },
+        }),
+      }
+    );
     if (!res.ok) {
       // Log the upstream detail server-side only; it never contains the key
       const detail = (await res.text()).slice(0, 500);
-      console.error(`[guide-agent] Anthropic API error HTTP ${res.status}: ${detail}`);
+      console.error(`[guide-agent] Gemini API error HTTP ${res.status} (model ${model}): ${detail}`);
+      if (res.status === 404) throw new Error(`Gemini model "${model}" not found or not available to this key: set GEMINI_MODEL`);
+      if (res.status === 429) throw new Error('Gemini rate limit reached (free tier quota): try again shortly');
       throw new Error(`AI service error (HTTP ${res.status})`);
     }
     const data = (await res.json()) as {
-      content?: { type: string; name?: string; input?: Partial<GuideAnswer> }[];
+      candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+      promptFeedback?: { blockReason?: string };
     };
-    const tool = data.content?.find((c) => c.type === 'tool_use' && c.name === 'respond');
-    const input = tool?.input;
-    if (!input || typeof input.reply !== 'string' || !input.reply.trim()) {
-      console.error('[guide-agent] Model returned no usable respond tool call');
+    if (data.promptFeedback?.blockReason) {
+      console.error(`[guide-agent] Gemini blocked the prompt: ${data.promptFeedback.blockReason}`);
+      throw new Error('The question was blocked by the AI safety filter');
+    }
+    const text = (data.candidates?.[0]?.content?.parts || [])
+      .filter((p) => !p.thought && typeof p.text === 'string')
+      .map((p) => p.text)
+      .join('');
+    let parsed: Partial<GuideAnswer> | null = null;
+    try {
+      parsed = JSON.parse(text) as Partial<GuideAnswer>;
+    } catch {
+      console.error(`[guide-agent] Gemini returned non-JSON (finishReason ${data.candidates?.[0]?.finishReason}): ${text.slice(0, 200)}`);
+    }
+    if (!parsed || typeof parsed.reply !== 'string' || !parsed.reply.trim()) {
       throw new Error('AI returned no answer');
     }
     return {
-      reply: input.reply.trim(),
-      place_slugs: Array.isArray(input.place_slugs) ? input.place_slugs.filter((s) => typeof s === 'string') : [],
-      follow_ups: Array.isArray(input.follow_ups)
-        ? input.follow_ups.filter((s) => typeof s === 'string').slice(0, 3)
+      reply: parsed.reply.trim(),
+      place_slugs: Array.isArray(parsed.place_slugs) ? parsed.place_slugs.filter((x) => typeof x === 'string') : [],
+      follow_ups: Array.isArray(parsed.follow_ups)
+        ? parsed.follow_ups.filter((x) => typeof x === 'string').slice(0, 3)
         : [],
     };
   } finally {
@@ -183,12 +197,12 @@ Deno.serve(async (request: Request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
 
-  const apiKey = Deno.env.get('ANTHROPIC_API_KEY')?.trim() || '';
+  const apiKey = Deno.env.get('GEMINI_API_KEY')?.trim() || '';
   if (!apiKey) {
-    console.error('[guide-agent] ANTHROPIC_API_KEY is not set');
-    return jsonResponse({ ok: false, error: 'Guide AI is not configured (missing ANTHROPIC_API_KEY)' }, 503);
+    console.error('[guide-agent] GEMINI_API_KEY is not set');
+    return jsonResponse({ ok: false, error: 'Guide AI is not configured (missing GEMINI_API_KEY)' }, 503);
   }
-  const model = Deno.env.get('GUIDE_MODEL')?.trim() || 'claude-haiku-5-5';
+  const model = Deno.env.get('GEMINI_MODEL')?.trim() || DEFAULT_GEMINI_MODEL;
 
   let body: unknown;
   try {
@@ -200,7 +214,7 @@ Deno.serve(async (request: Request) => {
   if (typeof req === 'string') return jsonResponse({ ok: false, error: req }, 400);
 
   try {
-    const answer = await askClaude(req, apiKey, model);
+    const answer = await askGemini(req, apiKey, model);
     // Only return slugs that really exist in the data the app sent, so the UI never links to invented places
     const known = new Set(
       (Array.isArray(req.context.places) ? req.context.places : [])

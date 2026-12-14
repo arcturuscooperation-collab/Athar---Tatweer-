@@ -1,7 +1,7 @@
 import type { DesertUtility, Language, Poi, TransitRoute, Town } from '../types/athar';
 
 /**
- * Client for the `guide-agent` Edge Function (Claude, grounded in the town data sent with each question).
+ * Client for the `guide-agent` Edge Function (Gemini Flash, grounded in the town data sent with each question).
  * Off unless VITE_GUIDE_USE_AGENT=true and Supabase is configured; the Guide falls back to its built-in,
  * offline answers whenever this returns null.
  */
