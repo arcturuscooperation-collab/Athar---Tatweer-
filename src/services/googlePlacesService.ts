@@ -162,6 +162,28 @@ function isEdgeFunctionEnabled(): boolean {
   return flag === 'true' && Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 }
 
+/**
+ * Live records can arrive without photos (the Edge Function's paid photo lookups are off by default).
+ * Keep the bundled snapshot's photos for those places instead of showing them photo-less.
+ */
+function fillMissingPhotosFromSnapshot(records: RawCachedGoogleRecord[], town: Town): RawCachedGoogleRecord[] {
+  const needsFill = records.some(
+    (r) => !r.bundled_snapshot && (!r.photos_json?.length || !r.menu_photos_json?.length)
+  );
+  if (!needsFill) return records;
+  const saved = new Map(readFromStaticGoogleSnapshotSync(town).map((r) => [r.google_place_id, r]));
+  return records.map((r) => {
+    if (r.bundled_snapshot) return r;
+    const snap = saved.get(r.google_place_id);
+    if (!snap) return r;
+    return {
+      ...r,
+      photos_json: r.photos_json?.length ? r.photos_json : snap.photos_json,
+      menu_photos_json: r.menu_photos_json?.length ? r.menu_photos_json : snap.menu_photos_json,
+    };
+  });
+}
+
 /** True when a live Google source (Edge Function, direct key or Supabase cache) is configured. */
 export function isGoogleLiveBackendConfigured(): boolean {
   return getGooglePlacesMode() !== 'google_snapshot';
@@ -1147,6 +1169,7 @@ export async function fetchGooglePlacesForTown(
   }
 
   if (records.length > 0) {
+    records = fillMissingPhotosFromSnapshot(records, town);
     // Only cache fetched data: the bundled snapshot is always available, and caching it would
     // block live retries for the whole TTL after one failed fetch
     if (!records.every((r) => r.bundled_snapshot === true)) {
