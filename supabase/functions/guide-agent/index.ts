@@ -28,10 +28,13 @@ const MAX_MESSAGE_CHARS = 600;
 const MAX_HISTORY_TURNS = 8;
 const MAX_CONTEXT_CHARS = 60_000;
 const MAX_OUTPUT_TOKENS_WITH_THINKING = 2048;
-const GEMINI_TIMEOUT_MS = 25_000;
+// The app waits 30 s, so all attempts together must finish well inside that
+const TOTAL_BUDGET_MS = 26_000;
+const PER_MODEL_TIMEOUT_MS = 12_000;
 const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
-// Which models a key may use depends on its tier (free projects are refused some models with a 404).
-// When the chosen model isn't available, these are tried in order and the first that answers is kept.
+// Which models a key may use depends on its tier (free projects are refused some models with a 404),
+// and free-tier models are often busy (503) or out of quota (429). When the chosen model can't answer,
+// these are tried in order and the first that answers is kept.
 const FALLBACK_GEMINI_MODELS = [
   'gemini-flash-latest',
   'gemini-3.5-flash-lite',
@@ -41,10 +44,12 @@ const FALLBACK_GEMINI_MODELS = [
   'gemini-3.8-flash',
   'gemini-2.0-flash',
 ];
-// Remembered per function instance so later requests skip models that were refused
+// Remembered per function instance: the last model that answered is tried first, refused ones are skipped
 let workingModel: string | null = null;
+const refusedModels = new Set<string>();
 
-class ModelUnavailableError extends Error {}
+// A failure that another model might not have, so the next one is worth trying
+class ModelFailedError extends Error {}
 
 interface GuideRequest {
   message: string;
@@ -133,7 +138,7 @@ const RESPONSE_SCHEMA = {
   required: ['reply', 'place_slugs', 'follow_ups'],
 };
 
-async function askGemini(req: GuideRequest, apiKey: string, model: string): Promise<GuideAnswer> {
+async function askGemini(req: GuideRequest, apiKey: string, model: string, timeoutMs: number): Promise<GuideAnswer> {
   const contents = [
     ...req.history.map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] })),
     {
@@ -145,7 +150,7 @@ async function askGemini(req: GuideRequest, apiKey: string, model: string): Prom
   while (contents.length > 1 && contents[0].role !== 'user') contents.shift();
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     // Key goes in a header, not the URL, so it can't end up in request logs
     const res = await fetch(
@@ -171,8 +176,13 @@ async function askGemini(req: GuideRequest, apiKey: string, model: string): Prom
       // Log the upstream detail server-side only; it never contains the key
       const detail = (await res.text()).slice(0, 500);
       console.error(`[guide-agent] Gemini API error HTTP ${res.status} (model ${model}): ${detail}`);
-      if (res.status === 404) throw new ModelUnavailableError(`Gemini model "${model}" is not available to this key`);
-      if (res.status === 429) throw new Error('Gemini rate limit reached (free tier quota): try again shortly');
+      if (res.status === 404) {
+        refusedModels.add(model);
+        throw new ModelFailedError('not available to this key (404)');
+      }
+      if (res.status === 429) throw new ModelFailedError('free-tier quota reached (429)');
+      if (res.status === 503 || res.status === 500) throw new ModelFailedError(`busy (${res.status})`);
+      if (res.status === 400) throw new ModelFailedError('rejected the request (400)');
       throw new Error(`AI service error (HTTP ${res.status})`);
     }
     const data = (await res.json()) as {
@@ -194,7 +204,7 @@ async function askGemini(req: GuideRequest, apiKey: string, model: string): Prom
       console.error(`[guide-agent] Gemini returned non-JSON (finishReason ${data.candidates?.[0]?.finishReason}): ${text.slice(0, 200)}`);
     }
     if (!parsed || typeof parsed.reply !== 'string' || !parsed.reply.trim()) {
-      throw new Error('AI returned no answer');
+      throw new ModelFailedError('returned no usable answer');
     }
     return {
       reply: parsed.reply.trim(),
@@ -203,6 +213,9 @@ async function askGemini(req: GuideRequest, apiKey: string, model: string): Prom
         ? parsed.follow_ups.filter((x) => typeof x === 'string').slice(0, 3)
         : [],
     };
+  } catch (err) {
+    if (controller.signal.aborted) throw new ModelFailedError(`timed out after ${Math.round(timeoutMs / 1000)} s`);
+    throw err;
   } finally {
     clearTimeout(timer);
   }
@@ -231,23 +244,29 @@ Deno.serve(async (request: Request) => {
   try {
     const candidates = [
       ...new Set([workingModel, configuredModel, ...FALLBACK_GEMINI_MODELS].filter((m): m is string => Boolean(m))),
-    ];
+    ].filter((m) => !refusedModels.has(m) || m === configuredModel);
+    const deadline = Date.now() + TOTAL_BUDGET_MS;
+    const failures: string[] = [];
     let answer: GuideAnswer | null = null;
     let model = configuredModel;
     for (const candidate of candidates) {
+      const remaining = deadline - Date.now();
+      if (remaining < 2_000) break;
       try {
-        answer = await askGemini(req, apiKey, candidate);
+        answer = await askGemini(req, apiKey, candidate, Math.min(PER_MODEL_TIMEOUT_MS, remaining));
         model = candidate;
         workingModel = candidate;
         break;
       } catch (err) {
-        // Only a refused model moves on to the next one; any other failure is reported as is
-        if (!(err instanceof ModelUnavailableError)) throw err;
+        // A safety block or an unexpected error is reported as is; model-specific failures try the next model
+        if (!(err instanceof ModelFailedError)) throw err;
+        failures.push(`${candidate}: ${err.message}`);
+        if (workingModel === candidate) workingModel = null;
       }
     }
     if (!answer) {
       throw new Error(
-        `None of these Gemini models are available to this key: ${candidates.join(', ')}. Set GEMINI_MODEL to a model listed for your key in Google AI Studio.`
+        `No Gemini model answered (${failures.join('; ') || 'out of time'}). Try again shortly, or set GEMINI_MODEL to a model listed for your key in Google AI Studio.`
       );
     }
     // Only return slugs that really exist in the data the app sent, so the UI never links to invented places
