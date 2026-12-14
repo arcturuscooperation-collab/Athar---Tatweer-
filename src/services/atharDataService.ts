@@ -8,7 +8,6 @@ import {
 } from '../data/dataset';
 import { IMAGES, resolveImage } from '../data/images';
 import type {
-  CrowdStatus,
   DesertUtility,
   PlaceMetadata,
   Poi,
@@ -19,7 +18,6 @@ import type {
 } from '../types/athar';
 
 const LIVE_CACHE_KEY = 'athar_live_bundle_v2';
-const CROWD_OVERRIDE_KEY = 'athar_crowd_overrides_v1';
 
 export type DataSourceMode = 'supabase' | 'cache' | 'seed';
 
@@ -32,11 +30,6 @@ export interface AtharLiveBundle {
   placeMetadata: PlaceMetadata[];
   source: DataSourceMode;
   syncedAt: number;
-}
-
-export interface CrowdOverrides {
-  pois: Record<string, CrowdStatus>;
-  stores: Record<string, CrowdStatus>;
 }
 
 function isDirectImageUrl(rawUrl?: string | null): rawUrl is string {
@@ -102,52 +95,16 @@ function pickTransitImage(slug: string, routeType: string, rawUrl?: string | nul
   return IMAGES.bus;
 }
 
-export function loadCrowdOverrides(): CrowdOverrides {
-  try {
-    const raw = localStorage.getItem(CROWD_OVERRIDE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        pois: parsed?.pois || {},
-        stores: parsed?.stores || {},
-      };
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return { pois: {}, stores: {} };
-}
-
-export function saveCrowdOverride(
-  kind: 'pois' | 'stores',
-  slug: string,
-  status: CrowdStatus
-): CrowdOverrides {
-  const current = loadCrowdOverrides();
-  const next: CrowdOverrides = {
-    pois: { ...current.pois },
-    stores: { ...current.stores },
-  };
-  next[kind][slug] = status;
-  try {
-    localStorage.setItem(CROWD_OVERRIDE_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
-  return next;
-}
-
-function applyOverrides(bundle: AtharLiveBundle, overrides: CrowdOverrides): AtharLiveBundle {
+// Crowd reports are applied in AppContext (crowdService); here only images are resolved
+function applyImages(bundle: AtharLiveBundle): AtharLiveBundle {
   return {
     ...bundle,
     pois: bundle.pois.map((p) => ({
       ...p,
-      crowd_status: overrides.pois[p.slug] || p.crowd_status,
       image_url: pickPoiImage(p.slug, p.category, p.image_url),
     })),
     stores: bundle.stores.map((s) => ({
       ...s,
-      crowd_status: overrides.stores[s.slug] || s.crowd_status,
       image_url: pickStoreImage(s.slug, s.category, s.image_url),
     })),
     items: bundle.items.map((i) => ({
@@ -195,9 +152,7 @@ function mergeTransitWithRealUae(remote: TransitRoute[]): TransitRoute[] {
 }
 
 export function getSeedBundle(): AtharLiveBundle {
-  const overrides = loadCrowdOverrides();
-  return applyOverrides(
-    {
+  return applyImages({
       pois: SEED_POIS,
       utilities: SEED_UTILITIES,
       stores: SEED_STORES,
@@ -206,9 +161,7 @@ export function getSeedBundle(): AtharLiveBundle {
       placeMetadata: poisToMetadata(SEED_POIS),
       source: 'seed',
       syncedAt: Date.now(),
-    },
-    overrides
-  );
+  });
 }
 
 export function getCachedBundle(): AtharLiveBundle | null {
@@ -217,8 +170,7 @@ export function getCachedBundle(): AtharLiveBundle | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AtharLiveBundle;
     if (Array.isArray(parsed.pois) && parsed.pois.length > 0) {
-      return applyOverrides(
-        {
+      return applyImages({
           ...parsed,
           transit: mergeTransitWithRealUae(parsed.transit || []),
           placeMetadata:
@@ -226,9 +178,7 @@ export function getCachedBundle(): AtharLiveBundle | null {
               ? parsed.placeMetadata
               : poisToMetadata(parsed.pois),
           source: 'cache',
-        },
-        loadCrowdOverrides()
-      );
+      });
     }
   } catch {
     // ignore
@@ -237,8 +187,6 @@ export function getCachedBundle(): AtharLiveBundle | null {
 }
 
 export async function fetchAtharLiveData(): Promise<AtharLiveBundle> {
-  const overrides = loadCrowdOverrides();
-
   if (!supabase || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
     return getCachedBundle() || getSeedBundle();
   }
@@ -347,28 +295,9 @@ export async function fetchAtharLiveData(): Promise<AtharLiveBundle> {
       // ignore quota errors
     }
 
-    return applyOverrides(bundle, overrides);
+    return applyImages(bundle);
   } catch {
     return getCachedBundle() || getSeedBundle();
-  }
-}
-
-export async function syncCrowdStatusToSupabase(
-  table: 'pois' | 'souq_stores',
-  slug: string,
-  status: CrowdStatus
-): Promise<boolean> {
-  if (!supabase || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
-    return false;
-  }
-  try {
-    const { error } = await supabase
-      .from(table)
-      .update({ crowd_status: status, crowd_updated_at: new Date().toISOString() })
-      .eq('slug', slug);
-    return !error;
-  } catch {
-    return false;
   }
 }
 

@@ -5,8 +5,6 @@ import {
   fetchAtharLiveData,
   getCachedBundle,
   getSeedBundle,
-  loadCrowdOverrides,
-  saveCrowdOverride,
   type AtharLiveBundle,
   type DataSourceMode,
 } from '../services/atharDataService';
@@ -16,6 +14,15 @@ import {
   getSynchronousGoogleTownBundle,
 } from '../services/googlePlacesService';
 import { useClockTick, useLiveGoogleTown } from '../hooks/useLiveGoogleTown';
+import {
+  fetchRecentCrowdReports,
+  loadLocalCrowdReports,
+  newestReport,
+  saveLocalCrowdReport,
+  submitCrowdReport,
+  type CrowdLevel,
+  type CrowdReport,
+} from '../services/crowdService';
 import {
   fetchLiveUaeTownPlaces,
   type UaeLivePlacesResult,
@@ -52,11 +59,12 @@ const THEME_KEY = 'athar_theme_v1';
 
 export type ThemeMode = 'light' | 'dark';
 
-const CROWD_ORDER: CrowdStatus[] = ['Quiet', 'Moderate', 'Busy'];
+const CROWD_ORDER: CrowdLevel[] = ['Quiet', 'Moderate', 'Busy'];
 const VALID_TOWNS = new Set<string>(UAE_TOWNS.map((t) => t.id));
 
-function nextCrowdStatus(current: CrowdStatus): CrowdStatus {
-  const idx = CROWD_ORDER.indexOf(current);
+function nextCrowdStatus(current: CrowdStatus): CrowdLevel {
+  // 'Unknown' isn't in the order (-1), so the first tap reports 'Quiet'
+  const idx = current === 'Unknown' ? -1 : CROWD_ORDER.indexOf(current);
   return CROWD_ORDER[(idx + 1) % CROWD_ORDER.length];
 }
 
@@ -139,7 +147,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [osmByTown, setOsmByTown] = useState<Partial<Record<Town, UaeLivePlacesResult>>>({});
   const [townBanners, setTownBanners] = useState<Partial<Record<Town, string>>>({});
   const [isLoadingOsm, setIsLoadingOsm] = useState(false);
-  const [crowdOverrides, setCrowdOverrides] = useState(() => loadCrowdOverrides());
+  // This device's own crowd reports, and everyone's recent reports for the current town
+  const [localCrowd, setLocalCrowd] = useState(() => loadLocalCrowdReports());
+  const [sharedCrowd, setSharedCrowd] = useState<Record<string, CrowdReport>>({});
 
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -268,6 +278,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Synchronous Frame-0 Google Places & SerpApi Menu data for the active town (zero async flash, zero "Offline Cached")
   // Ticks every few minutes so open/closed status (computed in UAE time at hydration) stays current
   const clockTick = useClockTick();
+  // Reports expire after a few hours, so expiry is re-checked on each clock tick
+  const crowdNow = useMemo(() => Date.now(), [clockTick, localCrowd, sharedCrowd]);
+
+  // Everyone's recent crowd reports for this town, refreshed every 2 minutes
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = () => {
+      void fetchRecentCrowdReports(town, controller.signal).then((reports) => {
+        if (!controller.signal.aborted) setSharedCrowd(reports);
+      });
+    };
+    load();
+    const id = window.setInterval(load, 2 * 60 * 1000);
+    return () => {
+      controller.abort();
+      window.clearInterval(id);
+    };
+  }, [town]);
 
   const syncGoogleBundle = useMemo(
     () => getSynchronousGoogleTownBundle(town, supabaseBundle.placeMetadata),
@@ -439,11 +467,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const townSupabasePois = supabaseBundle.pois.filter((p) => p.town === town);
 
     // Layer Supabase curated heritage stories, 4-tier vehicle ratings, PoD specs & provenance onto matching Google POIs
+    const matchedCuratedSlugs = new Set<string>();
     const googlePois = rawGooglePois.map((gp) => {
       const match = townSupabasePois.find((sp) =>
         matchPlace(gp.name_en, gp.lat, gp.lng, sp.name_en, sp.lat, sp.lng)
       );
       if (!match) return gp;
+      matchedCuratedSlugs.add(match.slug);
       return {
         ...gp,
         provenance_badge: match.provenance_badge || gp.provenance_badge,
@@ -477,13 +507,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const hasGoogleUtils = googleUtils.length > 0;
     const hasGoogleStays = googleStays.length > 0;
 
+    // Curated places with no Google listing (forts, dune trails, private farms, dark-sky sites) carry the road
+    // tiers, provenance and accessibility details that Google lacks, so they stay alongside the Google places
+    const unmatchedCurated = townSupabasePois.filter((p) => !matchedCuratedSlugs.has(p.slug));
     const mergedPois = (
       hasGooglePois
-        ? [...googlePois, ...supabaseBundle.pois.filter((p) => p.town !== town)]
+        ? [...googlePois, ...unmatchedCurated, ...supabaseBundle.pois.filter((p) => p.town !== town)]
         : [...supabaseBundle.pois, ...otherExtraPois]
     ).map((p) => ({
       ...p,
-      crowd_status: crowdOverrides.pois[p.slug] || p.crowd_status,
+      crowd_status: newestReport(localCrowd.pois[p.slug], sharedCrowd[p.slug], crowdNow)?.status || p.crowd_status,
     }));
 
     // Souq uses ONLY real Google stores across all 9 UAE towns (current town first) when available
@@ -494,7 +527,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         : [...supabaseBundle.stores, ...otherExtraStores]
     ).map((s) => ({
       ...s,
-      crowd_status: crowdOverrides.stores[s.slug] || s.crowd_status,
+      crowd_status: newestReport(localCrowd.stores[s.slug], sharedCrowd[s.slug], crowdNow)?.status || s.crowd_status,
     }));
 
     const mergedUtilities = hasGoogleUtils
@@ -518,7 +551,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       items: [...supabaseBundle.items, ...extraItems],
       transit: mergedTransit,
     };
-  }, [supabaseBundle, osmByTown, town, crowdOverrides, googleBase, allGoogleSnapshotStores]);
+  }, [supabaseBundle, osmByTown, town, localCrowd, sharedCrowd, crowdNow, googleBase, allGoogleSnapshotStores]);
 
   const setLang = (l: Language) => setLangState(l);
   const toggleLang = () => setLangState((prev) => (prev === 'en' ? 'ar' : 'en'));
@@ -555,8 +588,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const target = dataBundle.pois.find((p) => p.slug === slug);
       if (!target) return;
       const next = nextCrowdStatus(target.crowd_status);
-      const updated = saveCrowdOverride('pois', slug, next);
-      setCrowdOverrides(updated);
+      setLocalCrowd(saveLocalCrowdReport('pois', slug, next));
+      void submitCrowdReport(slug, target.town, next);
     },
     [dataBundle.pois]
   );
@@ -566,8 +599,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const target = dataBundle.stores.find((s) => s.slug === slug);
       if (!target) return;
       const next = nextCrowdStatus(target.crowd_status);
-      const updated = saveCrowdOverride('stores', slug, next);
-      setCrowdOverrides(updated);
+      setLocalCrowd(saveLocalCrowdReport('stores', slug, next));
+      void submitCrowdReport(slug, target.town, next);
     },
     [dataBundle.stores]
   );

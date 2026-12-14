@@ -37,7 +37,7 @@ One zero-install PWA with no app store and no sign-up wall that combines verifie
 | 3 | **Google Maps layer** | Nearby places, routing, road-difficulty tiers, fuel stations and hospitals. |
 | 4 | **SOS** | One-tap emergency screen with real GPS, nearest help, 999 / 998 / 997 and a WhatsApp location pin, cached for low-signal areas. |
 | 5 | **Getting There** | Bus, shuttle and Etihad Rail options so visitors can reach the destination without a 4x4. |
-| 6 | **Souq** | Local stores with WhatsApp ordering and live Quiet / Moderate / Busy crowd status. |
+| 6 | **Souq** | Local stores with WhatsApp ordering and live Quiet / Moderate / Busy crowd status. Any visitor can tap a place's crowd chip; reports are shared through the `crowd_pings` table and expire after 3 hours (offline taps stay on the device). |
 | 7 | **Live Weather** | Temperature, wind and dust alerts, and best-time-outdoors guidance. |
 
 ## Community Impact
