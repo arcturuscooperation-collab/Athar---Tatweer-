@@ -41,6 +41,7 @@ import {
   type GuideHistoryTurn,
 } from '../services/guideAgentService';
 import type { DesertUtility, Language, Poi, Town, TransitRoute } from '../types/athar';
+import { activateProps } from '../lib/activate';
 
 interface ItineraryStop {
   slot_en: string;
@@ -900,7 +901,7 @@ export const GuideView: React.FC = () => {
                     {msg.itinerary.map((stop, idx) => (
                       <div
                         key={`${msg.id}-${idx}`}
-                        onClick={() => stop.poi && setSelectedPoi(stop.poi)}
+                        {...activateProps(() => stop.poi && setSelectedPoi(stop.poi))}
                         className="relative flex items-center gap-2.5 p-1.5 rounded-[16px] hover:bg-white/45 transition cursor-pointer"
                       >
                         <div className="relative z-10 flex flex-col items-center self-stretch justify-center w-4 shrink-0">

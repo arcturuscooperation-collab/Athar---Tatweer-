@@ -2,14 +2,15 @@
   "name": "Athar | أثر — Your UAE Travel Companion",
   "short_name": "Athar | أثر",
   "description": "Every town has a story. Trace it. Bilingual UAE community travel companion with verified places, desert road tiers, AI guide, WhatsApp Souq, and offline SOS.",
-  "start_url": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#EFE5D3",
   "theme_color": "#EFE5D3",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

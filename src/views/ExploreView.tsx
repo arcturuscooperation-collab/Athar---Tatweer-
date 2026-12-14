@@ -56,6 +56,7 @@ import {
 } from '../components/Badges';
 import { ExploreMap } from '../components/ExploreMap';
 import type { CrowdStatus } from '../types/athar';
+import { activateProps } from '../lib/activate';
 
 /** Isolated UAE GST clock pill — updates every 30s so ExploreView never re-renders or flickers. */
 const UaeClockPill: React.FC<{ lang: 'en' | 'ar' }> = React.memo(({ lang }) => {
@@ -119,7 +120,7 @@ const SafeExitCountdownTile: React.FC<{
         <div className="text-[9.5px] font-semibold text-[#8A5422] truncate">{headline}</div>
         <div className="text-xs font-extrabold tabular-nums truncate">{safeExit.formatted}</div>
         <div className="text-[9.5px] opacity-80 truncate">
-          {lang === 'ar' ? `الغروب ${safeExit.sunsetLabel}` : `Sunset ${safeExit.sunsetLabel}`}
+          {lang === 'ar' ? 'الغروب' : 'Sunset'} <span dir="ltr">{safeExit.sunsetLabel}</span>
         </div>
       </div>
     </div>
@@ -343,32 +344,33 @@ export const ExploreView: React.FC = () => {
 
   return (
     <div className="pb-28 explore-spice">
-      {/* Town hero: the town's own photo under a Dune-style dusk wash, the one bold element of the page */}
-      <section className="explore-hero relative isolate overflow-hidden">
-        <img
-          src={heroImage}
-          alt=""
-          aria-hidden="true"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 -z-20 h-full w-full object-cover"
-        />
-        <div aria-hidden="true" className="explore-hero-dusk absolute inset-0 -z-10" />
-        <AtharBrandHeader subtitleMode="tagline" onPhoto />
-        {/* The town is named in the picker above; this heading is for screen readers */}
-        <h1 className="sr-only">
-          {copy.brand} · {townLabel}
-        </h1>
-        <div className="px-5 pt-2 pb-14 text-center">
+      <AtharBrandHeader subtitleMode="tagline" large />
+      {/* The town is named in the picker above; this heading is for screen readers */}
+      <h1 className="sr-only">
+        {copy.brand} · {townLabel}
+      </h1>
+
+      {/* Town photo under a Dune-style dusk wash: its own panel, so nothing is printed over the picture */}
+      <div className="px-4 mt-1">
+        <div className="explore-hero relative isolate h-40 overflow-hidden rounded-[28px] border border-white/70 shadow-glass">
+          <img
+            src={heroImage}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 -z-20 h-full w-full object-cover"
+          />
+          <div aria-hidden="true" className="explore-hero-dusk absolute inset-0 -z-10" />
           {Number.isFinite(weather.tempC) && (
-            <span className="inline-flex items-center rounded-full bg-spice-umber/40 px-2.5 py-0.5 text-[12.5px] font-semibold text-spice-glow tabular-nums backdrop-blur-sm">
-              {weather.tempC}°
-              {!weather.isLive && <span className="ms-1 opacity-75">{lang === 'ar' ? 'تقديري' : 'est.'}</span>}
+            <span className="absolute bottom-3 start-3 inline-flex items-center rounded-full bg-spice-umber/55 px-2.5 py-1 text-[13px] font-semibold text-spice-glow tabular-nums backdrop-blur-sm">
+              <span dir="ltr">{weather.tempC}°</span>
+              {!weather.isLive && <span className="ms-1 opacity-80">{lang === 'ar' ? 'تقديري' : 'est.'}</span>}
             </span>
           )}
         </div>
-      </section>
+      </div>
 
-      <div className="px-4 space-y-3.5 relative z-10 -mt-10">
+      <div className="px-4 space-y-3.5 relative z-10 mt-3.5">
         {/* Search Input Bar matching Pages 4 & 5 with live Microphone Voicebox */}
         <form onSubmit={handleSearchSubmit} className="relative space-y-2">
           <div className="glass-tile rounded-full px-3.5 py-2.5 flex items-center gap-2.5">
@@ -512,12 +514,12 @@ export const ExploreView: React.FC = () => {
         {exploreView === 'overview' && (
           <div className="space-y-4 athar-fade-up">
             {/* Hero Town Scenic Banner + Frosted Live Open-Meteo Weather Panel (Page 4) */}
-            <section className="relative rounded-[28px] overflow-hidden shadow-glass border border-white/75">
-              {/* Spice band holding data status; the town photo now lives in the hero above, so it isn't repeated */}
-              <div className="relative h-16 explore-card-band">
-
-                {/* Crisp, non-flickering Live Sync Status + isolated UAE GST Clock Pill (top-start) */}
-                <div className="absolute top-3 start-3 flex items-center gap-1.5 z-10">
+            <section className="relative rounded-[28px] overflow-hidden shadow-glass border border-white/75 glass-panel">
+              {/* Thin spice line on top; the town photo lives in the panel above, so it isn't repeated */}
+              <div aria-hidden="true" className="explore-card-band h-1.5" />
+              <div className="p-4">
+                {/* Data status and UAE time */}
+                <div className="flex flex-wrap items-center gap-1.5 mb-3">
                   <div className="rounded-full px-2.5 py-1 text-[10px] font-bold text-[#3B301D] bg-[#FCF8EF]/95 border border-white/85 shadow-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
@@ -556,12 +558,6 @@ export const ExploreView: React.FC = () => {
                   </div>
                   <UaeClockPill lang={lang} />
                 </div>
-
-              </div>
-
-              {/* Overlapping Frosted Glass Weather Sheet (Page 4) */}
-              <div className="-mt-4 relative z-10 glass-panel rounded-t-[28px] p-4">
-                <div className="w-10 h-1 rounded-full bg-[#8D7D63]/35 mx-auto mb-3" />
 
                 <div className="flex items-start justify-between">
                   <div>
@@ -645,7 +641,10 @@ export const ExploreView: React.FC = () => {
                         {lang === 'ar' ? 'الشروق والغروب' : 'Sunrise & Sunset'}
                       </div>
                       <div className="text-xs font-bold text-[#322717] truncate tabular-nums">
-                        {weather.sunriseTime} · {computeSafeExitCountdown(weather.sunsetIso, weather.nextSunsetIso, Date.now()).sunsetLabel}
+                        <span dir="ltr">{weather.sunriseTime}</span> ·{' '}
+                        <span dir="ltr">
+                          {computeSafeExitCountdown(weather.sunsetIso, weather.nextSunsetIso, Date.now()).sunsetLabel}
+                        </span>
                       </div>
                       <div className="text-[9.5px] text-[#6B5B44] truncate">
                         {lang === 'ar'
@@ -804,7 +803,7 @@ export const ExploreView: React.FC = () => {
                   return (
                     <div
                       key={poi.slug}
-                      onClick={() => setSelectedPoi(poi)}
+                      {...activateProps(() => setSelectedPoi(poi))}
                       className="shrink-0 w-[216px] glass-panel rounded-[22px] overflow-hidden cursor-pointer transition active:scale-[0.98]"
                     >
                       <div className="relative h-28">
@@ -931,7 +930,7 @@ export const ExploreView: React.FC = () => {
                 return (
                   <div
                     key={poi.slug}
-                    onClick={() => setSelectedPoi(poi)}
+                    {...activateProps(() => setSelectedPoi(poi))}
                     className={`w-full text-start rounded-[22px] p-2.5 flex items-center gap-3 cursor-pointer transition active:scale-[0.99] ${
                       idx === 1 ? 'glass-card-highlight' : 'glass-panel'
                     }`}
@@ -1243,7 +1242,7 @@ export const ExploreView: React.FC = () => {
                   return (
                     <div
                       key={spot.slug}
-                      onClick={() => setSelectedPoi(spot)}
+                      {...activateProps(() => setSelectedPoi(spot))}
                       className="glass-tile athar-card-lift rounded-[20px] overflow-hidden cursor-pointer"
                     >
                       <div className="relative h-28">
@@ -1370,7 +1369,8 @@ export const ExploreView: React.FC = () => {
                         </p>
                       </div>
                       <div
-                        onClick={() => setSelectedPoi(act)}
+                        {...activateProps(() => setSelectedPoi(act))}
+                        aria-label={lang === 'ar' ? act.name_ar : act.name_en}
                         className="w-[112px] h-[84px] rounded-[16px] overflow-hidden shrink-0 border border-white/75 shadow-sm cursor-pointer"
                       >
                         <img

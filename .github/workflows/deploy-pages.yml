@@ -1,0 +1,50 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: npm run build
+        env:
+          # Public values only. The Supabase URL and publishable (anon) key are meant to ship to the browser;
+          # every private key stays in Supabase secrets. With none of these set, the app runs on its bundled data.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_GOOGLE_PLACES_USE_EDGE_FUNCTION: ${{ vars.VITE_GOOGLE_PLACES_USE_EDGE_FUNCTION }}
+          VITE_GOOGLE_PLACES_USE_SUPABASE_CACHE: ${{ vars.VITE_GOOGLE_PLACES_USE_SUPABASE_CACHE }}
+          VITE_GUIDE_USE_AGENT: ${{ vars.VITE_GUIDE_USE_AGENT }}
+          VITE_WHATSAPP_USE_EDGE_FUNCTION: ${{ vars.VITE_WHATSAPP_USE_EDGE_FUNCTION }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

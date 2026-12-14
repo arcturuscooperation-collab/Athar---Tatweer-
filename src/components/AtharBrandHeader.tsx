@@ -9,7 +9,8 @@ interface AtharBrandHeaderProps {
   subtitleMode?: 'tagline' | 'motto';
   showTownPicker?: boolean;
   /** Larger crest on a soft sand glow, for use over a photo (Explore hero). */
-  onPhoto?: boolean;
+  // Front page: a larger crest
+  large?: boolean;
 }
 
 export const AtharDuneMark: React.FC<{ className?: string }> = ({ className = 'w-28 h-9' }) => (
@@ -44,7 +45,7 @@ export const AtharBrandHeader: React.FC<AtharBrandHeaderProps> = ({
   compact = false,
   subtitleMode = 'motto',
   showTownPicker = true,
-  onPhoto = false,
+  large = false,
 }) => {
   const { lang, toggleLang, isDark, toggleTheme, town, setTown, savedItems, setSavedDrawerOpen } = useApp();
   const copy = getCopy(lang);
@@ -176,22 +177,20 @@ export const AtharBrandHeader: React.FC<AtharBrandHeaderProps> = ({
 
       {/* Centered Athar Crest + Wordmark matching exact PDF typography & olive-charcoal tone */}
       <div
-        className={`flex flex-col items-center text-center ${compact ? '-mt-0.5' : 'mt-1'} ${
-          onPhoto ? 'athar-crest-halo mx-auto px-10 pt-3 pb-3.5' : ''
-        }`}
+        className={`flex flex-col items-center text-center ${compact ? '-mt-0.5' : 'mt-1'}`}
       >
-        <AtharDuneMark className={compact ? 'w-20 h-6' : onPhoto ? 'w-40 h-[3.25rem]' : 'w-28 h-9'} />
+        <AtharDuneMark className={compact ? 'w-20 h-6' : large ? 'w-40 h-[3.25rem]' : 'w-28 h-9'} />
         <div
           className={`text-[#363A1F] leading-none mt-1 ${
             lang === 'ar'
               ? compact
                 ? 'text-2xl font-bold tracking-normal'
-                : onPhoto
+                : large
                   ? 'text-[38px] font-bold tracking-normal'
                   : 'text-[28px] font-bold tracking-normal'
               : compact
                 ? 'text-[23px] font-normal tracking-[0.36em] ps-[0.36em]'
-                : onPhoto
+                : large
                   ? 'text-[36px] font-normal tracking-[0.4em] ps-[0.4em]'
                   : 'text-[28px] font-normal tracking-[0.4em] ps-[0.4em]'
           }`}
@@ -199,7 +198,7 @@ export const AtharBrandHeader: React.FC<AtharBrandHeaderProps> = ({
           {copy.brand}
         </div>
         {!compact && (
-          <p className={`mt-1.5 font-medium text-[#66604A] ${onPhoto ? 'text-[12.5px]' : 'text-[11.5px]'}`}>
+          <p className={`mt-1.5 font-medium text-[#66604A] ${large ? 'text-[12.5px]' : 'text-[11.5px]'}`}>
             {subtitleMode === 'tagline' ? copy.tagline : copy.motto}
           </p>
         )}

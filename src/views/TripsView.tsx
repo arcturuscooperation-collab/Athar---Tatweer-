@@ -306,13 +306,13 @@ export const TripsView: React.FC = () => {
             referrerPolicy="no-referrer"
             className="absolute inset-0 w-full h-full object-cover opacity-35"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#F5ECDC]/85 via-[#F3E7D1]/70 to-[#EFE2C8]/95" />
+          <div className="trips-hero-wash absolute inset-0" />
 
           <div className="relative z-10">
             <h1 className="text-[28px] font-extrabold text-[#312615] leading-tight">
               {copy.trips.title}
             </h1>
-            <p className="text-xs text-[#64553E] font-medium mt-0.5">{copy.trips.subtitle}</p>
+            <p className="trips-hero-sub text-xs text-[#64553E] font-medium mt-0.5">{copy.trips.subtitle}</p>
 
             {/* Planner Glass Inputs matching Page 17 */}
             <div className="glass-panel rounded-[22px] p-2.5 mt-3 space-y-2">

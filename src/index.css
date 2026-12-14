@@ -608,9 +608,6 @@ html.dark .maplibregl-popup-tip {
    Explore hero — Dune-inspired "spice" treatment (front page only)
    Town photo → dusk-violet sky → melange glow at the horizon → page sand.
    --------------------------------------------------------------------------- */
-.explore-hero {
-  min-height: 19rem;
-}
 
 .explore-hero-dusk {
   background:
@@ -624,28 +621,11 @@ html.dark .maplibregl-popup-tip {
     );
 }
 
-/* Photo fades out into the page instead of ending on a hard edge */
-.explore-hero > img {
-  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 55%, transparent 100%);
-}
-
 /* Slim spice band on the weather card (the photo lives in the hero) */
 .explore-card-band {
   background:
     radial-gradient(80% 140% at 85% 0%, rgba(232, 165, 75, 0.55) 0%, rgba(232, 165, 75, 0) 60%),
     linear-gradient(100deg, #7e6177 0%, #b0684a 55%, #e0a050 100%);
-}
-
-/* Soft sand glow behind the crest so the original olive wordmark and gold mark read over any photo */
-.athar-crest-halo {
-  background: radial-gradient(closest-side, rgba(250, 242, 226, 0.92) 0%, rgba(250, 242, 226, 0.7) 55%, rgba(250, 242, 226, 0) 100%);
-  border-radius: 9999px;
-}
-
-/* Dark theme turns the wordmark light, so the glow behind it turns to night sand */
-html.dark .athar-crest-halo {
-  background: radial-gradient(closest-side, rgba(16, 11, 7, 0.82) 0%, rgba(16, 11, 7, 0.55) 55%, rgba(16, 11, 7, 0) 100%);
 }
 
 /* Keeps light text legible over any town photo */
@@ -706,4 +686,17 @@ html.dark .explore-spice .gold-pill {
 /* Guide: note shown when the AI guide couldn't answer and the built-in reply is used */
 html.dark .guide-fallback-note {
   color: #E8C27A;
+}
+
+/* Trips title panel: sand wash over the town photo, night sand in the dark theme so light text stays readable */
+.trips-hero-wash {
+  background: linear-gradient(180deg, rgba(245, 236, 220, 0.85) 0%, rgba(243, 231, 209, 0.7) 50%, rgba(239, 226, 200, 0.95) 100%);
+}
+
+html.dark .trips-hero-sub {
+  color: #cdbb9c;
+}
+
+html.dark .trips-hero-wash {
+  background: linear-gradient(180deg, rgba(28, 20, 13, 0.82) 0%, rgba(34, 24, 15, 0.7) 50%, rgba(24, 17, 11, 0.94) 100%);
 }
