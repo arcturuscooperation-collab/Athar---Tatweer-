@@ -15,6 +15,7 @@ import {
   getGoogleTownHeroPhoto,
   getSynchronousGoogleTownBundle,
 } from '../services/googlePlacesService';
+import { useClockTick, useLiveGoogleTown } from '../hooks/useLiveGoogleTown';
 import {
   fetchLiveUaeTownPlaces,
   type UaeLivePlacesResult,
@@ -265,10 +266,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [refreshLiveData]);
 
   // Synchronous Frame-0 Google Places & SerpApi Menu data for the active town (zero async flash, zero "Offline Cached")
+  // Ticks every few minutes so open/closed status (computed in UAE time at hydration) stays current
+  const clockTick = useClockTick();
+
   const syncGoogleBundle = useMemo(
     () => getSynchronousGoogleTownBundle(town, supabaseBundle.placeMetadata),
-    [town, supabaseBundle.placeMetadata]
+    // clockTick: re-hydrate so open/closed is recomputed for the current UAE time
+    [town, supabaseBundle.placeMetadata, clockTick]
   );
+
+  // Stale-while-revalidate: the snapshot above shows instantly; fresh Google data replaces it when it arrives
+  const liveGoogleBundle = useLiveGoogleTown(
+    town,
+    supabaseBundle.placeMetadata,
+    syncGoogleBundle.totalCount > 0,
+    clockTick
+  );
+  const googleBase = liveGoogleBundle ?? syncGoogleBundle;
 
   // All real Google Souq stores across the UAE for cross-emirate category browsing (zero AI placeholders)
   const allGoogleSnapshotStores = useMemo(
@@ -389,10 +403,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const asyncGoogleUtils = (activeOsm?.utilities || []).filter((u) => isGoogleSrc(u.data_source));
     const asyncGoogleStays = (activeOsm?.stays || []).filter((r) => isGoogleSrc(r.data_source));
 
-    const rawGooglePois = asyncGooglePois.length > 0 ? asyncGooglePois : syncGoogleBundle.pois;
-    const googleStores = asyncGoogleStores.length > 0 ? asyncGoogleStores : syncGoogleBundle.stores;
-    const googleUtils = asyncGoogleUtils.length > 0 ? asyncGoogleUtils : syncGoogleBundle.utilities;
-    const googleStays = asyncGoogleStays.length > 0 ? asyncGoogleStays : syncGoogleBundle.stays;
+    const rawGooglePois = asyncGooglePois.length > 0 ? asyncGooglePois : googleBase.pois;
+    const googleStores = asyncGoogleStores.length > 0 ? asyncGoogleStores : googleBase.stores;
+    const googleUtils = asyncGoogleUtils.length > 0 ? asyncGoogleUtils : googleBase.utilities;
+    const googleStays = asyncGoogleStays.length > 0 ? asyncGoogleStays : googleBase.stays;
 
     const otherExtraPois = (activeOsm?.pois || []).filter((p) => !isGoogleSrc(p.data_source));
     const otherExtraStores = (activeOsm?.stores || []).filter((s) => !isGoogleSrc(s.data_source));
@@ -504,7 +518,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       items: [...supabaseBundle.items, ...extraItems],
       transit: mergedTransit,
     };
-  }, [supabaseBundle, osmByTown, town, crowdOverrides, syncGoogleBundle, allGoogleSnapshotStores]);
+  }, [supabaseBundle, osmByTown, town, crowdOverrides, googleBase, allGoogleSnapshotStores]);
 
   const setLang = (l: Language) => setLangState(l);
   const toggleLang = () => setLangState((prev) => (prev === 'en' ? 'ar' : 'en'));
@@ -647,16 +661,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setBookings((prev) => [booking, ...prev]);
   };
 
-  const osmLoadedCount = osmByTown[town]?.osmElementCount || syncGoogleBundle.totalCount;
+  const osmLoadedCount = osmByTown[town]?.osmElementCount || googleBase.totalCount;
   const googleLoadedCount = Math.max(
     osmByTown[town]?.googleLoadedCount || 0,
-    syncGoogleBundle.totalCount
+    googleBase.totalCount
   );
-  const googleProvider = osmByTown[town]?.googleProvider || syncGoogleBundle.provider || null;
+  const googleProvider = osmByTown[town]?.googleProvider || googleBase.provider || null;
   const googleDataFetchedAt =
-    osmByTown[town]?.googleDataFetchedAt ?? syncGoogleBundle.dataFetchedAt ?? null;
+    osmByTown[town]?.googleDataFetchedAt ?? googleBase.dataFetchedAt ?? null;
   const googleDataIsBundled =
-    osmByTown[town]?.googleIsBundledSnapshot ?? syncGoogleBundle.isBundledSnapshot ?? false;
+    osmByTown[town]?.googleIsBundledSnapshot ?? googleBase.isBundledSnapshot ?? false;
   const googleHeroPhoto = useMemo(() => getGoogleTownHeroPhoto(town), [town]);
   const townBannerUrl = googleHeroPhoto || townBanners[town] || null;
 

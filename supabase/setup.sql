@@ -845,6 +845,8 @@ CREATE TRIGGER trg_google_places_cache_updated_at
 
 ALTER TABLE public.google_places_cache ENABLE ROW LEVEL SECURITY;
 GRANT SELECT ON public.google_places_cache TO anon, authenticated;
+-- The places-proxy Edge Function writes the cache with the server (secret) key, which runs as service_role
+GRANT SELECT, INSERT, UPDATE ON public.google_places_cache TO service_role;
 
 DROP POLICY IF EXISTS "Public read access on google_places_cache" ON public.google_places_cache;
 CREATE POLICY "Public read access on google_places_cache"

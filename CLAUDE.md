@@ -129,6 +129,7 @@ Put new code where its kind already lives. A new tab-level screen is a view; any
 - `src/data/googlePlacesSnapshot.json` is generated — refresh it with `npm run snapshot:google`, don't hand-edit it. Run `npm run audit:places` afterwards.
 - Fix wrong Google data in **`src/data/placeCuration.json`** (exclusions, category fixes, missing Arabic names), not in the snapshot. `src/services/placeCuration.ts` applies it to every source at load time, and drops places that sit in another emirate (Sharjah's East Coast enclaves stay under Fujairah, labelled "Sharjah (East Coast)").
 - Data from the snapshot built into the app is never labelled "Live" — it shows "Saved <date>". Only a recent runtime fetch may say "Live".
+- Google places use **stale-while-revalidate** (`src/hooks/useLiveGoogleTown.ts`): the bundled snapshot renders instantly; when a live source is configured, fresh data replaces it in the background. Open/closed is recomputed in UAE time every 5 minutes (`useClockTick`). Never block first paint on a network call.
 - The **AI Guide must stay grounded**: it answers only from `queryGroundedGuideData` / the app's own data. Don't wire it to invent places, prices, opening hours or routes that aren't in the data.
 
 ## 10. SOS and safety-critical code
@@ -166,6 +167,9 @@ Put new code where its kind already lives. A new tab-level screen is a view; any
   - Handle `OPTIONS` preflight and return the shared CORS headers.
   - Validate the request body and return JSON errors with a proper status code.
   - Read secrets with `Deno.env.get(...)?.trim()`; return a clear error if one is missing.
+  - The server key for database writes comes from `SUPABASE_SECRET_KEYS` (new keys, JSON `{"default":"sb_secret_…"}`), falling back to the deprecated `SUPABASE_SERVICE_ROLE_KEY`. `sb_` keys go in the `apikey` header only, never as a Bearer token.
+  - Check every PostgREST response: log failures with `console.error` and return them in the response (e.g. `cacheWrite`), never swallow them.
+  - Google photo lookups in `places-proxy` are billed per photo and are **off** unless the secret `GOOGLE_PHOTOS_ENABLED=true` is set; the app keeps bundled photos for live places that arrive without any.
   - Never echo secrets or raw upstream errors containing credentials back to the client.
 
 ## 14. Accessibility

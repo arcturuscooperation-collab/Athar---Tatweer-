@@ -226,6 +226,75 @@ function classifyPlace(
 }
 
 /**
+ * Google Text Search only *biases* results toward the town, so popular places from other cities
+ * (e.g. Dubai or Abu Dhabi city for a Liwa query) come back too. Anything farther than this from the
+ * town centre is dropped before caching. Keep in step with OUTSIDE_TOWN rule in src/services/placeCuration.ts.
+ */
+function maxTownDistanceKm(town: TownSpec): number {
+  return Math.max(40, (town.radiusM / 1000) * 3);
+}
+
+function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const h =
+    Math.sin(toRad(lat2 - lat1) / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lng2 - lng1) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+/**
+ * Google photo lookups (`/media`) are billed per photo and are switched OFF by default.
+ * Set the Edge Function secret GOOGLE_PHOTOS_ENABLED=true to turn them back on.
+ * While off, records come back with empty photos_json and the app keeps the photos it already has.
+ */
+const GOOGLE_PHOTOS_ENABLED = Deno.env.get('GOOGLE_PHOTOS_ENABLED')?.trim() === 'true';
+
+/**
+ * Server key for writing to google_places_cache (bypasses RLS).
+ * Prefers the new SUPABASE_SECRET_KEYS (a JSON object of name -> key, e.g. {"default":"sb_secret_..."}),
+ * falling back to the deprecated SUPABASE_SERVICE_ROLE_KEY (legacy JWT).
+ */
+function readServerKey(): { key: string; source: 'SUPABASE_SECRET_KEYS' | 'SUPABASE_SERVICE_ROLE_KEY' | 'none' } {
+  const raw = Deno.env.get('SUPABASE_SECRET_KEYS')?.trim();
+  if (raw) {
+    if (raw.startsWith('sb_secret_')) return { key: raw, source: 'SUPABASE_SECRET_KEYS' };
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const keys = parsed as Record<string, unknown>;
+        const pick = typeof keys.default === 'string' ? keys.default : Object.values(keys).find((v) => typeof v === 'string');
+        if (typeof pick === 'string' && pick.trim()) return { key: pick.trim(), source: 'SUPABASE_SECRET_KEYS' };
+      }
+    } catch {
+      console.error('[places-proxy] SUPABASE_SECRET_KEYS is set but is not valid JSON; falling back to SUPABASE_SERVICE_ROLE_KEY');
+    }
+  }
+  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')?.trim() || '';
+  return legacy ? { key: legacy, source: 'SUPABASE_SERVICE_ROLE_KEY' } : { key: '', source: 'none' };
+}
+
+/**
+ * Headers for server-side PostgREST calls. New `sb_secret_` keys go in the apikey header only
+ * (they are not JWTs, so they must not be sent as a Bearer token); legacy JWT keys need both.
+ */
+function serverRestHeaders(serviceKey: string): Record<string, string> {
+  return serviceKey.startsWith('sb_')
+    ? { apikey: serviceKey }
+    : { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+}
+
+/** Short, secret-free description of a failed PostgREST response, for logs and the debug payload. */
+async function describeRestError(res: Response): Promise<string> {
+  let body = '';
+  try {
+    body = (await res.text()).slice(0, 500);
+  } catch {
+    // body unreadable: status alone is still useful
+  }
+  return `HTTP ${res.status}${body ? `: ${body}` : ''}`;
+}
+
+/**
  * Resolve a Google Places v1 photo resource name into a direct public Google CDN URL
  * (`lh3.googleusercontent.com/...`) via `skipHttpRedirect=true`, keeping the API key strictly server-side.
  */
@@ -234,6 +303,7 @@ async function resolveGooglePhotoUri(
   apiKey: string,
   maxWidthPx = 900
 ): Promise<string | null> {
+  if (!GOOGLE_PHOTOS_ENABLED) return null;
   try {
     const url = `https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=${maxWidthPx}&skipHttpRedirect=true`;
     const res = await fetch(url, {
@@ -253,7 +323,7 @@ async function resolvePhotosBatch(
   limit = 4,
   maxWidthPx = 900
 ): Promise<PhotoRecord[]> {
-  if (!Array.isArray(photos) || photos.length === 0) return [];
+  if (!GOOGLE_PHOTOS_ENABLED || !Array.isArray(photos) || photos.length === 0) return [];
   const slice = photos.slice(0, limit).filter((p) => Boolean(p?.name));
   const resolved = await Promise.all(
     slice.map(async (p): Promise<PhotoRecord | null> => {
@@ -599,40 +669,53 @@ async function readSupabaseTownCache(
     const url = `${supabaseUrl.replace(/\/+$/, '')}/rest/v1/google_places_cache?town=eq.${encodeURIComponent(
       town
     )}&expires_at=gt.${encodeURIComponent(nowIso)}&order=review_count.desc`;
-    const res = await fetch(url, {
-      headers: {
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-      },
-    });
-    if (!res.ok) return [];
+    const res = await fetch(url, { headers: serverRestHeaders(serviceKey) });
+    if (!res.ok) {
+      console.error(`[places-proxy] google_places_cache read failed for ${town}: ${await describeRestError(res)}`);
+      return [];
+    }
     const rows = (await res.json()) as CachedGoogleRecord[];
     return Array.isArray(rows) ? rows : [];
-  } catch {
+  } catch (err) {
+    console.error(`[places-proxy] google_places_cache read threw for ${town}:`, err instanceof Error ? err.message : err);
     return [];
   }
 }
 
+interface CacheWriteResult {
+  attempted: number;
+  written: number;
+  error: string | null;
+}
+
+/** Upsert into google_places_cache. Never throws: failures are logged and returned so callers can surface them. */
 async function upsertSupabaseCache(
   supabaseUrl: string,
   serviceKey: string,
   records: CachedGoogleRecord[]
-): Promise<void> {
-  if (records.length === 0) return;
+): Promise<CacheWriteResult> {
+  if (records.length === 0) return { attempted: 0, written: 0, error: null };
   try {
     const url = `${supabaseUrl.replace(/\/+$/, '')}/rest/v1/google_places_cache?on_conflict=google_place_id`;
-    await fetch(url, {
+    const res = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
+        ...serverRestHeaders(serviceKey),
         Prefer: 'resolution=merge-duplicates,return=minimal',
       },
       body: JSON.stringify(records),
     });
-  } catch {
-    // non-fatal cache write error
+    if (!res.ok) {
+      const error = await describeRestError(res);
+      console.error(`[places-proxy] google_places_cache upsert failed (${records.length} rows): ${error}`);
+      return { attempted: records.length, written: 0, error };
+    }
+    return { attempted: records.length, written: records.length, error: null };
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    console.error(`[places-proxy] google_places_cache upsert threw (${records.length} rows): ${error}`);
+    return { attempted: records.length, written: 0, error };
   }
 }
 
@@ -644,7 +727,8 @@ Deno.serve(async (req: Request) => {
   const googleApiKey = Deno.env.get('GOOGLE_PLACES_API_KEY')?.trim() || '';
   const serpApiKey = Deno.env.get('SERPAPI_API_KEY')?.trim() || '';
   const supabaseUrl = Deno.env.get('SUPABASE_URL')?.trim() || '';
-  const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')?.trim() || '';
+  const serverKey = readServerKey();
+  const supabaseServiceKey = serverKey.key;
 
   const url = new URL(req.url);
 
@@ -659,10 +743,15 @@ Deno.serve(async (req: Request) => {
           serpApiGoogleMaps: Boolean(serpApiKey),
           supabaseCache: Boolean(supabaseUrl && supabaseServiceKey),
         },
+        serverKeySource: serverKey.source,
+        googlePhotosEnabled: GOOGLE_PHOTOS_ENABLED,
       });
     }
 
     if (action === 'photo') {
+      if (!GOOGLE_PHOTOS_ENABLED) {
+        return jsonResponse({ error: 'Google photo lookups are disabled (GOOGLE_PHOTOS_ENABLED is not "true")' }, 503);
+      }
       const name = url.searchParams.get('name') || '';
       const maxWidthPx = Math.min(1600, Math.max(200, Number(url.searchParams.get('maxWidthPx') || 900)));
       if (!googleApiKey || !name.startsWith('places/')) {
@@ -703,6 +792,8 @@ Deno.serve(async (req: Request) => {
           serpApiGoogleMaps: Boolean(serpApiKey),
           supabaseCache: Boolean(supabaseUrl && supabaseServiceKey),
         },
+        serverKeySource: serverKey.source,
+        googlePhotosEnabled: GOOGLE_PHOTOS_ENABLED,
       });
     }
 
@@ -773,6 +864,7 @@ Deno.serve(async (req: Request) => {
       ];
 
       const seenIds = new Set<string>();
+      let droppedOutsideTown = 0;
       const records: CachedGoogleRecord[] = [];
       const nowIso = new Date().toISOString();
       const expIso = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
@@ -793,6 +885,10 @@ Deno.serve(async (req: Request) => {
               }
               if (seenIds.has(p.id)) return null;
               seenIds.add(p.id);
+              if (distanceKm(town.lat, town.lng, p.location.latitude, p.location.longitude) > maxTownDistanceKm(town)) {
+                droppedOutsideTown++;
+                return null;
+              }
 
               const cls = classifyPlace(
                 bucket,
@@ -869,19 +965,32 @@ Deno.serve(async (req: Request) => {
           for (const rec of list) {
             if (seenIds.has(rec.google_place_id)) continue;
             seenIds.add(rec.google_place_id);
+            if (distanceKm(town.lat, town.lng, rec.lat, rec.lng) > maxTownDistanceKm(town)) {
+              droppedOutsideTown++;
+              continue;
+            }
             records.push(rec);
           }
         }
       }
 
+      let cacheWrite: CacheWriteResult = {
+        attempted: 0,
+        written: 0,
+        error: supabaseUrl && supabaseServiceKey ? null : 'No server key: set SUPABASE_SECRET_KEYS (or SUPABASE_SERVICE_ROLE_KEY)',
+      };
       if (supabaseUrl && supabaseServiceKey && records.length > 0) {
-        await upsertSupabaseCache(supabaseUrl, supabaseServiceKey, records);
+        cacheWrite = await upsertSupabaseCache(supabaseUrl, supabaseServiceKey, records);
       }
 
       return jsonResponse({
         ok: true,
         town: town.id,
         fromCache: false,
+        droppedOutsideTown,
+        cacheWrite,
+        serverKeySource: serverKey.source,
+        googlePhotosEnabled: GOOGLE_PHOTOS_ENABLED,
         provider: googleApiKey && serpApiKey ? 'hybrid_google' : googleApiKey ? 'google_places_api' : 'serpapi_google_maps',
         fetchedAt: nowIso,
         records,
@@ -991,7 +1100,7 @@ Deno.serve(async (req: Request) => {
           if (reviewCount > 0) patch.review_count = reviewCount;
           if (editorialSummary) patch.editorial_summary = editorialSummary;
 
-          await fetch(
+          const patchRes = await fetch(
             `${supabaseUrl.replace(/\/+$/, '')}/rest/v1/google_places_cache?google_place_id=eq.${encodeURIComponent(
               body.placeId
             )}`,
@@ -999,15 +1108,18 @@ Deno.serve(async (req: Request) => {
               method: 'PATCH',
               headers: {
                 'Content-Type': 'application/json',
-                apikey: supabaseServiceKey,
-                Authorization: `Bearer ${supabaseServiceKey}`,
+                ...serverRestHeaders(supabaseServiceKey),
                 Prefer: 'return=minimal',
               },
               body: JSON.stringify(patch),
             }
           );
-        } catch {
-          // non-fatal
+          if (!patchRes.ok) {
+            console.error(`[places-proxy] google_places_cache details patch failed: ${await describeRestError(patchRes)}`);
+          }
+        } catch (err) {
+          // Non-fatal: the details are still returned to the app
+          console.error('[places-proxy] google_places_cache details patch threw:', err instanceof Error ? err.message : err);
         }
       }
 
