@@ -1,4 +1,5 @@
 import curation from '../data/placeCuration.json';
+import { UAE_TOWNS } from '../data/dataset';
 import type { Town } from '../types/athar';
 
 /**
@@ -81,6 +82,8 @@ export interface CurableRecord {
   category: string;
   category_ar: string;
   name_ar?: string | null;
+  lat?: number;
+  lng?: number;
 }
 
 export interface CurationResult<T> {
@@ -92,12 +95,17 @@ export interface CurationResult<T> {
 /**
  * Returns the corrected record, or null if it should not be shown in this town's list.
  * - Hand exclusions, category fixes and missing Arabic names from placeCuration.json
+ * - Places too far from the town centre are dropped (another city returned by Google's search)
  * - Places in another emirate are dropped (they belong to that emirate's list), except Sharjah's
  *   East Coast enclaves (Kalba, Khor Fakkan) under Fujairah, which visitors there do use: those are relabelled.
  */
 export function curateRecord<T extends CurableRecord>(rec: T, town: Town): CurationResult<T> | null {
   const id = rec.google_place_id || '';
   if (id && EXCLUDED_IDS.has(id)) return null;
+  if (Number.isFinite(rec.lat) && Number.isFinite(rec.lng)) {
+    const d = distanceFromTownKm(town, rec.lat as number, rec.lng as number);
+    if (d !== null && d > maxTownDistanceKm(town)) return null;
+  }
 
   const override = id ? OVERRIDES.get(id) : undefined;
   const nameAr = id && !HAS_ARABIC.test(rec.name_ar || '') ? NAME_AR[id] : undefined;
@@ -123,6 +131,27 @@ export function curateRecord<T extends CurableRecord>(rec: T, town: Town): Curat
     };
   }
   return null;
+}
+
+/**
+ * Google only biases searches toward a town, so a town's results can include places from other
+ * cities hours away. Drop anything beyond this distance from the town centre. Looser than the map's
+ * framing limit, so genuine outlying attractions (e.g. Qasr Al Sarab, 62 km from Liwa) stay listed.
+ * The places-proxy Edge Function applies a similar rule before caching.
+ */
+export function maxTownDistanceKm(town: Town): number {
+  const meta = UAE_TOWNS.find((t) => t.id === town);
+  return Math.max(40, ((meta?.searchRadiusM ?? 20000) / 1000) * 4);
+}
+
+function distanceFromTownKm(town: Town, lat: number, lng: number): number | null {
+  const meta = UAE_TOWNS.find((t) => t.id === town);
+  if (!meta) return null;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const h =
+    Math.sin(toRad(lat - meta.lat) / 2) ** 2 +
+    Math.cos(toRad(meta.lat)) * Math.cos(toRad(lat)) * Math.sin(toRad(lng - meta.lng) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
 
 /** Hospitals and emergency departments, as opposed to clinics and medical centres. */

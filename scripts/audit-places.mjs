@@ -67,6 +67,11 @@ for (const [town, list] of Object.entries(snapshot.towns)) {
   const t = towns[town];
   for (const p of list) {
     if (excluded.has(p.google_place_id)) continue;
+    // Keep in step with maxTownDistanceKm in src/services/placeCuration.ts: the app drops these
+    if (Number.isFinite(p.lat) && km(t.lat, t.lng, p.lat, p.lng) > Math.max(40, t.radiusKm * 4)) {
+      add('Too far from its town (dropped by the app)', `[${town}] ${p.name_en} — ${km(t.lat, t.lng, p.lat, p.lng).toFixed(0)} km`);
+      continue;
+    }
     const placeEmirate = emirateFromAddress(p.formatted_address) ?? emirateFromAddress(p.formatted_address_ar);
     const otherEmirate = placeEmirate && placeEmirate !== TOWN_EMIRATE[town];
     if (otherEmirate && !(town === 'Fujairah' && placeEmirate === 'Sharjah')) continue; // dropped by the app
@@ -112,5 +117,5 @@ if (kinds.length === 0) {
   }
 }
 // "Far from its town" is informational: those places still show, they just don't widen the map's framing
-const blocking = kinds.filter((k) => !k.startsWith('Far from its town'));
+const blocking = kinds.filter((k) => !k.startsWith('Far from its town') && !k.startsWith('Too far from its town'));
 process.exit(blocking.length ? 1 : 0);
