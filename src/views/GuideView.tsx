@@ -35,6 +35,7 @@ import { AtharBrandHeader, AtharDuneMark } from '../components/AtharBrandHeader'
 import { VehicleTierPill } from '../components/Badges';
 import {
   askGuideAgent,
+  ownPhone,
   buildGuideContext,
   isGuideAgentConfigured,
   type GuideHistoryTurn,
@@ -143,6 +144,73 @@ function buildOfflineIntentReply(
       followUps: ar ? ['ما هي أماكن الإقامة القريبة؟'] : ['Where can I stay nearby?'],
     };
   }
+  const townUtilities = utilities.filter((u) => u.town === targetTown);
+  const hoursLabel = (u: DesertUtility) =>
+    u.open_24h ? (ar ? 'مفتوح 24 ساعة' : 'open 24 hours') : (ar ? u.hours_ar : u.hours_en) || (ar ? 'ساعات العمل غير معروفة' : 'hours not listed');
+
+  const healthAsk =
+    /\b(clinics?|hospitals?|doctors?|medical|pharmac(y|ies)|chemist|medicine|nurse|health ?cent(er|re))\b|مستشفى|مستشفيات|عيادة|عيادات|طبيب|دكتور|صيدلية|صيدليات|دواء|مركز صحي/.test(q);
+  if (healthAsk) {
+    const sites = townUtilities
+      .filter((u) => u.utility_type === 'SEHA Hospital')
+      .sort((a, b) => Number(b.open_24h) - Number(a.open_24h) || Number(b.has_trauma_er) - Number(a.has_trauma_er))
+      .slice(0, 4);
+    const lines = sites
+      .map((u) => {
+        const phone = ownPhone(u.phone_number);
+        const phoneText = phone ? ` · \u2066${phone}\u2069` : '';
+        return `• ${ar ? u.name_ar : u.name_en}: ${hoursLabel(u)}${phoneText}`;
+      })
+      .join('\n');
+    const pharmacyNote = /pharmac|chemist|medicine|صيدلي|دواء/.test(q)
+      ? ar
+        ? '\nلا تتوفر لدينا قائمة بالصيدليات؛ ابحث عنها في خرائط جوجل.'
+        : "\nWe don't list pharmacies yet; search Google Maps for one nearby."
+      : '';
+    return {
+      text:
+        (sites.length > 0
+          ? ar
+            ? `المرافق الطبية في ${townName} حسب بياناتنا:\n${lines}`
+            : `Medical facilities in ${townName} in our data:\n${lines}`
+          : ar
+            ? `لا تتوفر لدينا مرافق طبية مسجّلة في ${townName} بعد.`
+            : `We don't have medical facilities listed for ${townName} yet.`) +
+        pharmacyNote +
+        (ar ? '\nفي حالة الطوارئ اتصل بالإسعاف على 998.' : '\nIn an emergency, call 998 for an ambulance.'),
+      transitPick: null,
+      followUps: ar ? ['أين أقرب محطة وقود؟', 'كيف أشارك موقعي؟'] : ['Where is the nearest fuel station?', 'How do I share my location?'],
+    };
+  }
+
+  const fuelAsk =
+    /\b(petrol|fuel|gas station|diesel|refuel|fill up|adnoc|tyres?|tires?|air pump)\b|بنزين|وقود|محطة وقود|محطة بترول|ديزل|أدنوك|إطار|إطارات|هواء الإطارات/.test(q);
+  if (fuelAsk) {
+    const stations = townUtilities
+      .filter((u) => u.utility_type === 'ADNOC Fuel' || u.utility_type === 'Tyre Inflation Bay')
+      .sort((a, b) => Number(b.open_24h) - Number(a.open_24h) || Number(b.has_tyre_air) - Number(a.has_tyre_air))
+      .slice(0, 4);
+    const lines = stations
+      .map(
+        (u) =>
+          `• ${ar ? u.name_ar : u.name_en}: ${hoursLabel(u)}${u.has_tyre_air ? (ar ? ' · هواء للإطارات' : ' · tyre air') : ''}`
+      )
+      .join('\n');
+    return {
+      text:
+        stations.length > 0
+          ? (ar ? `محطات الوقود في ${townName} حسب بياناتنا:\n${lines}` : `Fuel stations in ${townName} in our data:\n${lines}`) +
+            (ar
+              ? '\nاملأ الخزان قبل القيادة إلى الكثبان، فالمحطات قليلة خارج المدن.'
+              : '\nFill up before driving out to the dunes: stations are few outside town.')
+          : ar
+            ? `لا تتوفر لدينا محطات وقود مسجّلة في ${townName} بعد. ابحث عن أدنوك في خرائط جوجل.`
+            : `We don't have fuel stations listed for ${townName} yet. Search Google Maps for ADNOC.`,
+      transitPick: null,
+      followUps: ar ? ['هل يمكن الوصول بسيارة صالون؟', 'أين أقرب مستشفى؟'] : ['Can a sedan get there?', 'Where is the nearest hospital?'],
+    };
+  }
+
   // Asking for a plan ("plan a day with food stops") keeps the itinerary; a plain food question gets places to eat
   const planAsk = /\bplan\b|itinerar|\bday trip\b|\bschedule\b|خطط|خطة|جدول|برنامج/.test(q);
   const foodAsk =

@@ -6,7 +6,8 @@ import type { DesertUtility, Language, Poi, TransitRoute, Town } from '../types/
  * offline answers whenever this returns null.
  */
 
-const AGENT_TIMEOUT_MS = 30_000;
+// The function may spend up to 26 s trying models, plus a few seconds when it starts cold
+const AGENT_TIMEOUT_MS = 35_000;
 const MAX_PLACES = 60;
 
 export interface GuideAgentAnswer {
@@ -39,7 +40,7 @@ export function isGuideAgentConfigured(): boolean {
 // Loaders fill a missing utility phone with an emergency number (998, 999) or a generic hotline so
 // the SOS call buttons always work. The AI must not present those as the place's own number.
 const FILLER_PHONES = new Set(['999', '998', '997', '+971800300', '800300']);
-function ownPhone(phone: string | null | undefined): string | null {
+export function ownPhone(phone: string | null | undefined): string | null {
   if (!phone) return null;
   return FILLER_PHONES.has(phone.replace(/\s/g, '')) ? null : phone;
 }
@@ -90,13 +91,31 @@ export function buildGuideContext(
   const hospitals = utilities
     .filter((u) => u.town === town && u.utility_type === 'SEHA Hospital')
     .slice(0, 5)
-    .map((u) => ({ name: u.name_en, phone: ownPhone(u.phone_number), open: u.hours_en || null }));
+    .map((u) => ({
+      name: u.name_en,
+      phone: ownPhone(u.phone_number),
+      open: u.hours_en || null,
+      open_24h: u.open_24h,
+      emergency_department: u.has_trauma_er ?? null,
+    }));
+  // Fuel matters on long desert drives; tyre air is for deflating and reinflating before and after dunes
+  const fuel = utilities
+    .filter((u) => u.town === town && (u.utility_type === 'ADNOC Fuel' || u.utility_type === 'Tyre Inflation Bay'))
+    .slice(0, 8)
+    .map((u) => ({
+      name: u.name_en,
+      type: u.utility_type,
+      open: u.hours_en || null,
+      open_24h: u.open_24h,
+      tyre_air: u.has_tyre_air,
+    }));
   return {
     town,
     emergency_numbers: { police: '999', ambulance: '998', civil_defence_fire: '997' },
     places,
     transit,
     hospitals,
+    fuel,
   };
 }
 
