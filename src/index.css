@@ -609,7 +609,7 @@ html.dark .maplibregl-popup-tip {
    Town photo → dusk-violet sky → melange glow at the horizon → page sand.
    --------------------------------------------------------------------------- */
 .explore-hero {
-  min-height: 21rem;
+  min-height: 19rem;
 }
 
 .explore-hero-dusk {
@@ -637,6 +637,17 @@ html.dark .maplibregl-popup-tip {
     linear-gradient(100deg, #7e6177 0%, #b0684a 55%, #e0a050 100%);
 }
 
+/* Soft sand glow behind the crest so the original olive wordmark and gold mark read over any photo */
+.athar-crest-halo {
+  background: radial-gradient(closest-side, rgba(250, 242, 226, 0.92) 0%, rgba(250, 242, 226, 0.7) 55%, rgba(250, 242, 226, 0) 100%);
+  border-radius: 9999px;
+}
+
+/* Dark theme turns the wordmark light, so the glow behind it turns to night sand */
+html.dark .athar-crest-halo {
+  background: radial-gradient(closest-side, rgba(16, 11, 7, 0.82) 0%, rgba(16, 11, 7, 0.55) 55%, rgba(16, 11, 7, 0) 100%);
+}
+
 /* Keeps light text legible over any town photo */
 .athar-on-photo-text {
   text-shadow: 0 1px 2px rgba(42, 26, 16, 0.55), 0 0 18px rgba(42, 26, 16, 0.35);
@@ -654,7 +665,7 @@ html.dark .maplibregl-popup-tip {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .explore-hero img {
+  .explore-hero > img {
     animation: explore-hero-settle 1.4s ease-out both;
   }
 }

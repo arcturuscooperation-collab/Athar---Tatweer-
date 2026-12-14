@@ -354,23 +354,17 @@ export const ExploreView: React.FC = () => {
         />
         <div aria-hidden="true" className="explore-hero-dusk absolute inset-0 -z-10" />
         <AtharBrandHeader subtitleMode="tagline" onPhoto />
-        <div className="px-5 pt-5 pb-16 text-center">
-          <h1
-            className={`text-spice-glow athar-on-photo-text leading-[0.92] ${
-              lang === 'ar' ? 'font-arabic text-[46px] font-bold' : 'font-display text-[60px] font-semibold'
-            }`}
-          >
-            {townLabel}
-          </h1>
-          <p className="mt-2 text-[12.5px] font-semibold text-spice-glow/90 athar-on-photo-text">
-            {lang === 'ar' ? origin.emirate_ar : origin.emirate_en}
-            {Number.isFinite(weather.tempC) && (
-              <span className="ms-2 inline-flex items-center rounded-full bg-spice-umber/35 px-2 py-0.5 tabular-nums backdrop-blur-sm">
-                {weather.tempC}°
-                {!weather.isLive && <span className="ms-1 opacity-75">{lang === 'ar' ? 'تقديري' : 'est.'}</span>}
-              </span>
-            )}
-          </p>
+        {/* The town is named in the picker above; this heading is for screen readers */}
+        <h1 className="sr-only">
+          {copy.brand} · {townLabel}
+        </h1>
+        <div className="px-5 pt-2 pb-14 text-center">
+          {Number.isFinite(weather.tempC) && (
+            <span className="inline-flex items-center rounded-full bg-spice-umber/40 px-2.5 py-0.5 text-[12.5px] font-semibold text-spice-glow tabular-nums backdrop-blur-sm">
+              {weather.tempC}°
+              {!weather.isLive && <span className="ms-1 opacity-75">{lang === 'ar' ? 'تقديري' : 'est.'}</span>}
+            </span>
+          )}
         </div>
       </section>
 
