@@ -702,3 +702,8 @@ html.dark .explore-spice .gold-pill {
   border-color: rgba(255, 220, 170, 0.45) !important;
   color: #1b0f07 !important;
 }
+
+/* Guide: note shown when the AI guide couldn't answer and the built-in reply is used */
+html.dark .guide-fallback-note {
+  color: #E8C27A;
+}
