@@ -42,11 +42,13 @@ import { useVoiceInput } from '../hooks/useVoiceInput';
 import { getCopy } from '../i18n/translations';
 import { isFreshFetch, savedDateLabel } from '../lib/freshness';
 import { formatDistance } from '../lib/distance';
+import { compareWhatsAppFirst } from '../lib/whatsapp';
 import { computeSafeExitCountdown, formatUaeGstTime } from '../services/weatherService';
 import { AtharBrandHeader } from '../components/AtharBrandHeader';
 import {
   CrowdPill,
   DataSourcePill,
+  WhatsAppPill,
   OpenStatusPill,
   PodPill,
   ProvenancePill,
@@ -196,7 +198,9 @@ export const ExploreView: React.FC = () => {
         );
       })
       .sort((a, b) => {
-        // Real Google POIs with photos first, then closest distance
+        // Places you can message on WhatsApp first, then Google listings, then closest distance
+        const wa = compareWhatsAppFirst(a, b);
+        if (wa !== 0) return wa;
         const aGoogle = a.data_source === 'google_places' || a.data_source === 'serpapi_google_maps' ? 1 : 0;
         const bGoogle = b.data_source === 'google_places' || b.data_source === 'serpapi_google_maps' ? 1 : 0;
         if (aGoogle !== bGoogle) return bGoogle - aGoogle;
@@ -236,6 +240,8 @@ export const ExploreView: React.FC = () => {
         ? townFood
         : pois.filter((p) => p.category === 'Food' || p.category === 'Cafe');
     return [...base].sort((a, b) => {
+      const wa = compareWhatsAppFirst(a, b);
+      if (wa !== 0) return wa;
       const aMenu = a.menu_photos?.length || 0;
       const bMenu = b.menu_photos?.length || 0;
       if (aMenu > 0 !== bMenu > 0) return bMenu - aMenu;
@@ -832,6 +838,7 @@ export const ExploreView: React.FC = () => {
                         </h3>
                         <div className="flex flex-wrap items-center gap-1">
                           <DataSourcePill source={poi.data_source} lang={lang} fetchedAt={poi.fetched_at} bundled={poi.from_bundled_snapshot} />
+                        {poi.whatsapp_number && <WhatsAppPill lang={lang} />}
                           <ProvenancePill badge={poi.provenance_badge} lang={lang} />
                           <CrowdPill
                             status={poi.crowd_status}
@@ -937,6 +944,7 @@ export const ExploreView: React.FC = () => {
                           {formatDistance(dist, lang)}
                         </span>
                         <DataSourcePill source={poi.data_source} lang={lang} fetchedAt={poi.fetched_at} bundled={poi.from_bundled_snapshot} />
+                        {poi.whatsapp_number && <WhatsAppPill lang={lang} />}
                         <OpenStatusPill openNow={poi.open_now} lang={lang} />
                         <ProvenancePill badge={poi.provenance_badge} lang={lang} />
                         <CrowdPill

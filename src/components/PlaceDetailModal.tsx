@@ -21,6 +21,7 @@ import {
   UtensilsCrossed,
   X,
 } from 'lucide-react';
+import { whatsappNumberFor } from '../lib/whatsapp';
 import { useApp } from '../context/AppContext';
 import { googleMapsDirectionsUrl, haversineKm, TOWN_COORDS } from '../data/dataset';
 import { IMAGES } from '../data/images';
@@ -96,6 +97,8 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
   // Merge initial POI fields with any freshly fetched live Google Details
   const displayNameAr = liveDetails?.name_ar || poi.name_ar;
   const displayPhone = liveDetails?.phone_number || poi.phone_number;
+  // WhatsApp only for a curated WhatsApp number or a UAE mobile; landlines get a Call button instead
+  const waNumber = poi.whatsapp_number || whatsappNumberFor({ phone_number: displayPhone });
   const displayWebsite = liveDetails?.website_url || poi.website_url;
   const displayMapsUrl =
     liveDetails?.google_maps_url ||
@@ -167,7 +170,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
   };
 
   const handleWhatsAppBooking = async () => {
-    const phone = poi.whatsapp_number || displayPhone || '';
+    const phone = waNumber || '';
     const dishList =
       selectedDishes.length > 0
         ? lang === 'ar'
@@ -586,7 +589,7 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
                 })}
               </div>
 
-              {(poi.whatsapp_number || displayPhone) && (
+              {waNumber && (
                 <button
                   id="place-detail-whatsapp-btn"
                   type="button"
@@ -637,7 +640,17 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({ poi, onClose
           )}
 
           {/* Real WhatsApp booking button for Google-sourced dining spots without static menuItems */}
-          {menuItems.length === 0 && isDining && (poi.whatsapp_number || displayPhone) && (
+          {menuItems.length === 0 && isDining && !waNumber && displayPhone && (
+            <a
+              href={`tel:${displayPhone}`}
+              className="mt-3 gold-pill w-full rounded-full py-2.5 px-4 text-xs font-bold flex items-center justify-center gap-2"
+            >
+              <Phone className="w-4 h-4" />
+              <span>{lang === 'ar' ? 'اتصل للحجز (لا يوجد واتساب)' : 'Call to reserve (no WhatsApp)'}</span>
+            </a>
+          )}
+
+          {menuItems.length === 0 && isDining && waNumber && (
             <div className="mt-3">
               <button
                 id="place-detail-whatsapp-btn"

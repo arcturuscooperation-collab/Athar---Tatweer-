@@ -6,6 +6,7 @@ import {
   googleMapsPlaceSearchUrl,
 } from './googlePlacesService';
 import { enrichPoisWithWikimediaPhotos } from './wikimediaPhotosService';
+import { whatsappNumberFor } from '../lib/whatsapp';
 import type {
   DesertUtility,
   PlaceMetadata,
@@ -427,7 +428,11 @@ export async function fetchLiveUaeTownPlaces(
     const norm = normalizeName(rawEn);
     const hours = tags.opening_hours || 'Check Google Maps hours';
     const phone = sanitizePhone(tags.phone || tags['contact:phone'] || tags['contact:mobile']);
-    const whatsapp = sanitizePhone(tags['contact:whatsapp'] || tags.phone || tags['contact:phone']);
+    // An explicit contact:whatsapp tag is trusted; otherwise only a UAE mobile can take WhatsApp
+    const taggedWhatsapp = sanitizePhone(tags['contact:whatsapp']);
+    const whatsapp =
+      taggedWhatsapp ||
+      whatsappNumberFor({ phone_number: sanitizePhone(tags['contact:mobile'] || tags.phone || tags['contact:phone']) });
     const website = tags.website || tags['contact:website'] || null;
     const wheelchairYes = tags.wheelchair === 'yes' || tags.wheelchair === 'designated';
     const meta = findMatchingMetadata(osmId, rawEn, pt.lat, pt.lng, townMetadata);
@@ -562,7 +567,7 @@ export async function fetchLiveUaeTownPlaces(
         distance_to_landmark_ar: `${distKm.toFixed(1)} كم من المركز`,
         lat: pt.lat,
         lng: pt.lng,
-        whatsapp_number: whatsapp || phone,
+        whatsapp_number: whatsapp,
         booking_notes_en: `Live OSM hospitality listing${phone ? ` · ${phone}` : ''}.`,
         booking_notes_ar: `إقامة موثّقة عبر الخريطة الحية${phone ? ` · ${phone}` : ''}.`,
         image_url: isCamp ? IMAGES.camp : isResort ? IMAGES.resort : IMAGES.palace,
@@ -617,7 +622,7 @@ export async function fetchLiveUaeTownPlaces(
           tags['description:ar'] ||
           `متجر ${storeCatAr} محلي في ${townMeta.label_ar} (بيانات خريطة مباشرة).`,
         phone_number: phone,
-        whatsapp_number: whatsapp || phone,
+        whatsapp_number: whatsapp,
         whatsapp_prefill_en: `Hello ${rawEn}, I found your shop on Athar in ${town} and would like to inquire about ordering.`,
         whatsapp_prefill_ar: `مرحباً ${rawAr}، تعرفت على متجركم عبر تطبيق أثر في ${townMeta.label_ar} وأود الاستفسار عن الطلب.`,
         provenance_badge: meta?.provenance_badge || 'Unconfirmed',

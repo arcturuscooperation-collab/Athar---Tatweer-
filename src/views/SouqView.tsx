@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { googleMapsDirectionsUrl, whatsappUrl } from '../data/dataset';
+import { compareWhatsAppFirst, whatsappNumberFor } from '../lib/whatsapp';
 import { IMAGES } from '../data/images';
 import { getCopy } from '../i18n/translations';
 import {
@@ -81,7 +82,12 @@ export const SouqView: React.FC = () => {
     const q = query.trim().toLowerCase();
     // Show current town stores first, then other UAE town stores so Souq is always rich
     return [...allStores]
-      .sort((a, b) => (a.town === town ? -1 : 1) - (b.town === town ? -1 : 1))
+      .sort(
+        (a, b) =>
+          (a.town === town ? -1 : 1) - (b.town === town ? -1 : 1) ||
+          // Within a town, shops you can message on WhatsApp come first
+          compareWhatsAppFirst(a, b)
+      )
       .filter((s) => {
         if (category !== 'All' && s.category !== category) return false;
         if (!q) return true;
@@ -133,7 +139,9 @@ export const SouqView: React.FC = () => {
               .join('\n')}\nEstimated total: AED ${totalAed}${noteLine}`
         : `${lang === 'ar' ? selectedStore.whatsapp_prefill_ar : selectedStore.whatsapp_prefill_en}${noteLine}`;
 
-    const contactPhone = selectedStore.whatsapp_number || selectedStore.phone_number || '';
+    // WhatsApp only for a curated WhatsApp number or a UAE mobile; landline-only stores get a Call button
+    const contactPhone =
+      selectedStore.whatsapp_number || whatsappNumberFor({ phone_number: selectedStore.phone_number }) || '';
 
     const handleSendOrderViaApi = async () => {
       if (!contactPhone) return;
@@ -452,6 +460,18 @@ export const SouqView: React.FC = () => {
                 )}
               </>
             ) : (
+              <>
+              {selectedStore.phone_number && (
+                <a
+                  href={`tel:${selectedStore.phone_number}`}
+                  className="whatsapp-olive-pill w-full rounded-full py-3 px-4 text-xs font-bold flex items-center justify-center gap-2"
+                >
+                  <Phone className="w-4 h-4" />
+                  <span dir="ltr">
+                    {lang === 'ar' ? 'اتصل بالمتجر (لا يوجد واتساب)' : 'Call the shop (no WhatsApp)'} · {selectedStore.phone_number}
+                  </span>
+                </a>
+              )}
               <a
                 href={selectedStore.google_maps_url || googleMapsDirectionsUrl(selectedStore.lat, selectedStore.lng)}
                 target="_blank"
@@ -465,6 +485,7 @@ export const SouqView: React.FC = () => {
                 </span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
+              </>
             )}
           </div>
         </div>
