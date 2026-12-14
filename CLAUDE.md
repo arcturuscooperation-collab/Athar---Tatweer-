@@ -167,6 +167,9 @@ Put new code where its kind already lives. A new tab-level screen is a view; any
   - Handle `OPTIONS` preflight and return the shared CORS headers.
   - Validate the request body and return JSON errors with a proper status code.
   - Read secrets with `Deno.env.get(...)?.trim()`; return a clear error if one is missing.
+  - The server key for database writes comes from `SUPABASE_SECRET_KEYS` (new keys, JSON `{"default":"sb_secret_…"}`), falling back to the deprecated `SUPABASE_SERVICE_ROLE_KEY`. `sb_` keys go in the `apikey` header only, never as a Bearer token.
+  - Check every PostgREST response: log failures with `console.error` and return them in the response (e.g. `cacheWrite`), never swallow them.
+  - Google photo lookups in `places-proxy` are billed per photo and are **off** unless the secret `GOOGLE_PHOTOS_ENABLED=true` is set; the app keeps bundled photos for live places that arrive without any.
   - Never echo secrets or raw upstream errors containing credentials back to the client.
 
 ## 14. Accessibility
