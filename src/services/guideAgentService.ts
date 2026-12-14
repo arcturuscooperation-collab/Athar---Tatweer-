@@ -36,6 +36,14 @@ export function isGuideAgentConfigured(): boolean {
  * Compact, model-friendly snapshot of what the app knows about a town. Only facts the app already shows
  * the visitor; no personal data. WhatsApp is a yes/no flag, so phone numbers aren't sent for every place.
  */
+// Loaders fill a missing utility phone with an emergency number (998, 999) or a generic hotline so
+// the SOS call buttons always work. The AI must not present those as the place's own number.
+const FILLER_PHONES = new Set(['999', '998', '997', '+971800300', '800300']);
+function ownPhone(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  return FILLER_PHONES.has(phone.replace(/\s/g, '')) ? null : phone;
+}
+
 export function buildGuideContext(
   town: Town,
   pois: Poi[],
@@ -82,7 +90,7 @@ export function buildGuideContext(
   const hospitals = utilities
     .filter((u) => u.town === town && u.utility_type === 'SEHA Hospital')
     .slice(0, 5)
-    .map((u) => ({ name: u.name_en, phone: u.phone_number || u.emergency_number || null, open: u.hours_en || null }));
+    .map((u) => ({ name: u.name_en, phone: ownPhone(u.phone_number), open: u.hours_en || null }));
   return {
     town,
     emergency_numbers: { police: '999', ambulance: '998', civil_defence_fire: '997' },

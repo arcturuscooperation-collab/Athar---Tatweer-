@@ -85,6 +85,19 @@ export interface CurableRecord {
   name_ar?: string | null;
   lat?: number;
   lng?: number;
+  phone_number?: string | null;
+}
+
+/**
+ * UAE toll-free (800) and shared-cost (600) numbers are dialled inside the UAE without the
+ * country code: SEHA is 80050, ADNOC 800300. Google stores them as "+971 800 50", which may not
+ * connect from a UAE phone, so they are rewritten to the local form. Other numbers are unchanged.
+ */
+export function normaliseUaeServiceNumber(phone: string | null | undefined): string | null | undefined {
+  if (!phone) return phone;
+  const digits = phone.replace(/[^\d+]/g, '');
+  const match = /^(?:\+971|00971)((?:800|600)\d{2,10})$/.exec(digits);
+  return match ? match[1] : phone;
 }
 
 export interface CurationResult<T> {
@@ -115,8 +128,10 @@ export function curateRecord<T extends CurableRecord>(rec: T, town: Town): Curat
     id && !HAS_ARABIC.test(rec.name_ar || '')
       ? NAME_AR[id] ?? (split?.ar && HAS_ARABIC.test(split.ar) ? split.ar : undefined)
       : undefined;
+  const localPhone = normaliseUaeServiceNumber(rec.phone_number);
+  const phoneChanged = localPhone !== rec.phone_number;
   const record: T =
-    override || nameAr || nameEn
+    override || nameAr || nameEn || phoneChanged
       ? {
           ...rec,
           ...(override?.entity_kind ? { entity_kind: override.entity_kind } : {}),
@@ -124,6 +139,7 @@ export function curateRecord<T extends CurableRecord>(rec: T, town: Town): Curat
           ...(override?.category_ar ? { category_ar: override.category_ar } : {}),
           ...(nameAr ? { name_ar: nameAr } : {}),
           ...(nameEn ? { name_en: nameEn } : {}),
+          ...(phoneChanged ? { phone_number: localPhone } : {}),
         }
       : rec;
 
